@@ -1,0 +1,16 @@
+# File musik pengguna TIDAK PERNAH ikut ke GitHub — hanya tinggal lokal di perangkat.
+musik/
+*.mp3
+*.wav
+*.m4a
+*.aac
+*.ogg
+*.oga
+*.flac
+*.opus
+*.webm
+
+# Sampah OS/editor
+.DS_Store
+Thumbs.db
+desktop.ini

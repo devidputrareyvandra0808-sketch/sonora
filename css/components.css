@@ -1,0 +1,210 @@
+/* Komponen dasar: tombol, chip, pill, empty state, baris daftar, kontrol form. */
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-weight: 650;
+  transition: background-color 0.18s ease, transform 0.12s ease, border-color 0.18s ease;
+}
+.btn .icon { width: 19px; height: 19px; }
+.btn:not(:disabled):hover { transform: translateY(-1px); }
+.btn-primary { background: var(--accent); color: var(--accent-contrast); }
+.btn-primary:not(:disabled):hover { background: var(--accent-hover); }
+.btn-ghost { background: transparent; border-color: var(--border-strong); color: var(--text); }
+.btn-ghost:not(:disabled):hover { background: var(--surface); }
+
+.icon-btn {
+  display: inline-grid; place-items: center;
+  width: 44px; height: 44px; flex: none;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-muted);
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
+}
+.icon-btn:not(:disabled):hover { background: var(--surface-hover); color: var(--text); transform: translateY(-1px); }
+.icon-btn:disabled { background: var(--surface); }
+
+.js-theme-toggle .icon-moon { display: none; }
+:root[data-theme="light"] .js-theme-toggle .icon-moon { display: block; }
+:root[data-theme="light"] .js-theme-toggle .icon-sun { display: none; }
+
+.play-btn {
+  display: inline-grid; place-items: center;
+  width: 54px; height: 54px; flex: none;
+  border: 0; border-radius: 50%;
+  background: var(--accent); color: var(--accent-contrast);
+  transition: background-color 0.18s ease, transform 0.12s ease;
+}
+.play-btn:not(:disabled):hover { background: var(--accent-hover); transform: scale(1.04); }
+.play-btn .icon { width: 26px; height: 26px; }
+
+.chip {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: 38px; padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.88rem; font-weight: 600;
+}
+.chip.active { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+
+.search-field {
+  width: 100%; min-height: 48px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+.search-field::placeholder { color: var(--text-faint); }
+
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  min-height: 44px;
+}
+
+/* Badge kecil penanda status fitur */
+.badge {
+  display: inline-flex; align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.74rem; font-weight: 700; letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* ---------- Empty state ---------- */
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  gap: var(--space-2);
+  padding: var(--space-7) var(--space-5);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-l);
+  background: var(--bg-elevated);
+}
+.empty-state .empty-icon {
+  width: 72px; height: 72px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  margin-bottom: var(--space-2);
+}
+.empty-state .empty-icon .icon { width: 34px; height: 34px; }
+.empty-state h2, .empty-state h3 { margin: 0; font-family: var(--font-display); font-size: 1.35rem; font-weight: 600; }
+.empty-state p { margin: 0; color: var(--text-muted); max-width: 52ch; }
+.empty-state .btn { margin-top: var(--space-3); }
+
+.empty-row {
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-4) 0;
+  color: var(--text-faint);
+}
+.empty-row .icon { color: var(--accent); }
+
+/* ---------- Baris item (lagu/playlist nanti) ---------- */
+.item-row {
+  display: flex; align-items: center; gap: var(--space-4);
+  min-height: 64px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-m);
+  transition: background-color 0.15s ease;
+}
+a.item-row:hover { background: var(--surface); }
+.item-art {
+  width: 52px; height: 52px; flex: none;
+  display: grid; place-items: center;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  color: var(--accent);
+}
+.track-art { overflow: hidden; }
+.track-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.track-art-fallback { display: grid; place-items: center; width: 100%; height: 100%; }
+.track-art.has-artwork .track-art-fallback { display: none; }
+.item-main { min-width: 0; flex: 1; }
+.item-main strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item-main small { display: block; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- Panel & baris pengaturan ---------- */
+.panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: var(--bg-elevated);
+  padding: var(--space-5);
+}
+.setting-row {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-5);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--border);
+}
+.setting-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.setting-row:first-child { padding-top: 0; }
+.setting-text { min-width: 0; }
+.setting-text strong { display: block; }
+.setting-text p { margin: 2px 0 0; color: var(--text-muted); font-size: 0.9rem; }
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  padding: 3px;
+  flex: none;
+}
+.segmented label { position: relative; }
+.segmented input { position: absolute; opacity: 0; inset: 0; }
+.segmented .seg-option {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: 38px; padding: 0 var(--space-4);
+  border-radius: 999px;
+  color: var(--text-muted); font-weight: 600; font-size: 0.9rem;
+  cursor: pointer;
+}
+.segmented input:checked + .seg-option { background: var(--accent-soft); color: var(--accent); }
+.segmented input:focus-visible + .seg-option { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.accent-swatches { display: flex; gap: var(--space-3); flex: none; }
+.swatch {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.swatch:hover { transform: scale(1.1); }
+.swatch[aria-pressed="true"] { border-color: var(--text); }
+.swatch[data-accent-choice="copper"] { background: #d99a5b; }
+.swatch[data-accent-choice="sage"] { background: #a9c09b; }
+.swatch[data-accent-choice="terracotta"] { background: #d98a68; }
+
+.btn-danger { background: var(--danger); color: var(--bg); }
+.btn-danger:hover { filter: brightness(1.06); }
+.btn-danger-ghost { background: transparent; border-color: var(--danger); color: var(--danger); }
+.btn-danger-ghost:not(:disabled):hover { background: var(--accent-soft); }
+
+/* ---------- Dialog konfirmasi ---------- */
+.confirm-dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-l);
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.confirm-dialog::backdrop { background: rgba(8, 6, 4, 0.62); backdrop-filter: blur(2px); }
+.dialog-body { padding: var(--space-6); }
+.dialog-body h2 { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: 1.35rem; font-weight: 600; }
+.dialog-body p { margin: 0; color: var(--text-muted); }
+.dialog-actions {
+  display: flex; justify-content: flex-end; gap: var(--space-3); flex-wrap: wrap;
+  padding: 0 var(--space-6) var(--space-6);
+}
+.icon-btn.danger-hover:hover { color: var(--danger); border-color: var(--danger); }

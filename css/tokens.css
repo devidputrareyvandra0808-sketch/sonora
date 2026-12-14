@@ -1,0 +1,79 @@
+/* SONORA design tokens — tema hangat & santai (charcoal hangat + copper).
+   Identitas sendiri, bukan tiruan layanan streaming mana pun. */
+
+:root {
+  color-scheme: dark;
+
+  --font-sans: ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: Georgia, "Times New Roman", ui-serif, serif;
+
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 24px; --space-6: 32px; --space-7: 48px;
+
+  --radius-s: 10px; --radius-m: 16px; --radius-l: 24px;
+  --sidebar-w: 252px;
+  --bottom-nav-h: 68px;
+  --mini-player-h: 76px;
+  --content-max: 1120px;
+
+  /* Tema gelap (utama) */
+  --bg: #161310;
+  --bg-elevated: #1e1915;
+  --surface: #262019;
+  --surface-2: #2f271e;
+  --surface-hover: #372e24;
+  --border: rgba(243, 234, 217, 0.1);
+  --border-strong: rgba(243, 234, 217, 0.18);
+  --text: #f3ead9;
+  --text-muted: #bcae99;
+  --text-faint: #8f8071;
+  --shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
+  --topbar-bg: rgba(22, 19, 16, 0.86);
+
+  --danger: #e2a094;
+  --success: #a9c09b;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3ecdf;
+  --bg-elevated: #faf4e8;
+  --surface: #fffaf1;
+  --surface-2: #f6eddc;
+  --surface-hover: #efe3cd;
+  --border: rgba(64, 48, 32, 0.12);
+  --border-strong: rgba(64, 48, 32, 0.22);
+  --text: #2e251b;
+  --text-muted: #6f6050;
+  --text-faint: #978672;
+  --shadow: 0 18px 44px rgba(93, 70, 44, 0.18);
+  --topbar-bg: rgba(243, 236, 223, 0.88);
+  --danger: #b35645;
+  --success: #5f7d53;
+}
+
+/* Aksen warna — copper (default), sage, terracotta. Ketiganya hangat & tenang. */
+:root[data-accent="copper"] {
+  --accent: #d99a5b; --accent-hover: #eab075;
+  --accent-soft: rgba(217, 154, 91, 0.16); --accent-contrast: #241708;
+}
+:root[data-theme="light"][data-accent="copper"] {
+  --accent: #b4783c; --accent-hover: #a0662d;
+  --accent-soft: rgba(180, 120, 60, 0.16); --accent-contrast: #fffaf1;
+}
+:root[data-accent="sage"] {
+  --accent: #a9c09b; --accent-hover: #bdd2ad;
+  --accent-soft: rgba(169, 192, 155, 0.16); --accent-contrast: #18230f;
+}
+:root[data-theme="light"][data-accent="sage"] {
+  --accent: #6d8a5f; --accent-hover: #5b7750;
+  --accent-soft: rgba(109, 138, 95, 0.16); --accent-contrast: #fffaf1;
+}
+:root[data-accent="terracotta"] {
+  --accent: #d98a68; --accent-hover: #e7a181;
+  --accent-soft: rgba(217, 138, 104, 0.16); --accent-contrast: #261108;
+}
+:root[data-theme="light"][data-accent="terracotta"] {
+  --accent: #b46546; --accent-hover: #9d563b;
+  --accent-soft: rgba(180, 101, 70, 0.16); --accent-contrast: #fffaf1;
+}

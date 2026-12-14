@@ -1,0 +1,131 @@
+/* Mini-player persisten + halaman Now Playing. */
+
+.mini-player {
+  position: fixed; z-index: 35;
+  left: calc(var(--sidebar-w) + var(--space-4));
+  right: var(--space-4);
+  bottom: var(--space-4);
+  display: flex; align-items: center; gap: var(--space-4);
+  min-height: var(--mini-player-h);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow);
+}
+.mini-progress {
+  position: absolute; top: 0; left: var(--space-5); right: var(--space-5);
+  height: 3px;
+  border-radius: 0 0 999px 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.mini-progress-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.2s linear; }
+.mini-artwork {
+  width: 52px; height: 52px; flex: none;
+  display: grid; place-items: center;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  color: var(--accent);
+  overflow: hidden;
+}
+.mini-artwork img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mini-meta { min-width: 0; flex: 1; display: block; border-radius: var(--radius-s); }
+.mini-meta strong {
+  display: block; font-size: 0.95rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mini-meta small {
+  display: block; color: var(--text-muted); font-size: 0.83rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mini-meta:hover strong { color: var(--accent); }
+.mini-controls { display: flex; align-items: center; gap: var(--space-2); }
+.mini-controls .play-btn { width: 48px; height: 48px; }
+.mini-open {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: 44px; padding: 0 var(--space-4);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 650; font-size: 0.9rem;
+  flex: none;
+}
+.mini-open:hover { background: var(--surface-hover); }
+
+/* ---------- Now Playing ---------- */
+.now-playing-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 400px) 1fr;
+  gap: var(--space-7);
+  align-items: start;
+  max-width: 920px;
+}
+.np-artwork {
+  aspect-ratio: 1;
+  display: grid; place-items: center;
+  border-radius: var(--radius-l);
+  border: 1px solid var(--border);
+  background:
+    radial-gradient(circle at 30% 25%, var(--accent-soft), transparent 55%),
+    var(--surface);
+  color: var(--accent);
+}
+.np-artwork > span { width: 100%; height: 100%; display: grid; place-items: center; }
+.np-artwork .icon { width: clamp(96px, 38%, 180px); height: auto; aspect-ratio: 1; stroke-width: 1.1; }
+.np-artwork img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.np-artwork:has(img:not([hidden])) { overflow: hidden; }
+.player-toggle.is-active { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.repeat-one-icon { position: relative; }
+.repeat-one-icon.is-active::after {
+  content: "1";
+  position: absolute; top: 1px; right: 5px;
+  font-size: 0.68rem; font-weight: 800; line-height: 1;
+  color: var(--accent);
+}
+.np-error { color: var(--danger); }
+.np-info h2 {
+  margin: var(--space-3) 0 2px;
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 4vw, 2.4rem);
+  font-weight: 600; line-height: 1.15;
+}
+.np-info .np-artist { margin: 0; color: var(--text-muted); font-size: 1.05rem; }
+.np-info .np-album { margin: 0; color: var(--text-faint); font-size: 0.92rem; }
+
+.np-progress { margin-top: var(--space-6); }
+.np-times {
+  display: flex; justify-content: space-between;
+  color: var(--text-muted); font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+.np-controls {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.np-controls .play-btn { width: 68px; height: 68px; }
+.np-controls .play-btn .icon { width: 32px; height: 32px; }
+.np-volume {
+  display: flex; align-items: center; gap: var(--space-3);
+  max-width: 300px; margin: var(--space-5) auto 0;
+  color: var(--text-muted);
+}
+.np-note { text-align: center; margin-top: var(--space-5); }
+
+@media (max-width: 767px) {
+  .mini-player {
+    left: var(--space-3); right: var(--space-3);
+    bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + var(--space-2));
+    padding: var(--space-2) var(--space-3);
+  }
+  .mini-open span { display: none; }
+  .mini-open { padding: 0; width: 44px; justify-content: center; border-radius: 50%; }
+  .now-playing-layout { grid-template-columns: 1fr; gap: var(--space-5); }
+  .np-artwork { max-width: 340px; margin: 0 auto; width: 100%; }
+}
+
+/* Layar HP kecil: beri ruang teks mini-player, prev/next tetap ada di halaman Sedang Diputar. */
+@media (max-width: 480px) {
+  .mini-controls .icon-btn { display: none; }
+  .mini-artwork { width: 44px; height: 44px; }
+}
