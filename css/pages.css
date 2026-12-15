@@ -66,11 +66,11 @@
 .start-steps p { margin: 0; color: var(--text-muted); font-size: 0.92rem; }
 
 /* ---------- Library ---------- */
-.library-toolbar { margin-bottom: var(--space-5); }
-.library-search-row { display: flex; gap: var(--space-3); margin-bottom: var(--space-3); }
-.library-search-row .search-field { flex: 1; }
+.library-toolbar { margin-bottom: var(--space-4); }
+.library-search-row { display: flex; gap: var(--space-3); margin-bottom: var(--space-2); }
+.library-search-row .search-field { flex: 1; min-width: 0; }
 .chip-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.toolbar-hint { margin: var(--space-3) 0 0; color: var(--text-faint); font-size: 0.85rem; }
+.toolbar-hint { margin: var(--space-2) 0 0; color: var(--text-faint); font-size: 0.85rem; line-height: 1.4; }
 
 /* ---------- Playlist ---------- */
 .playlist-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
@@ -258,6 +258,16 @@ select.search-field { width: auto; }
   .stat-row { grid-template-columns: repeat(2, 1fr); gap: var(--space-4); }
   .start-steps { grid-template-columns: 1fr; }
   .setting-row { flex-direction: column; align-items: flex-start; gap: var(--space-3); }
-  .library-search-row { flex-direction: column; }
+  /* Toolbar Library ringkas di HP: baris atas cari + Kelola, bawahnya urutan. */
+  .library-search-row { flex-direction: row; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
+  #library-search { flex: 1 1 0%; min-width: 0; min-height: 46px; }
+  #manageTracksBtn { order: 2; flex: none; min-height: 46px; padding: 0 var(--space-4); }
+  .library-sort { order: 3; flex: 1 1 100%; min-height: 44px; }
+  .category-chip-row { padding-bottom: 4px; }
+  .category-chip { min-height: 34px; padding: 0 14px; font-size: 0.84rem; }
+  .toolbar-hint {
+    margin-top: 6px; font-size: 0.8rem; line-height: 1.35;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
   .track-meta { display: none; }
 }

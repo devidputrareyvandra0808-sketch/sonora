@@ -378,7 +378,7 @@ export default {
 
       if (countText) {
         countText.textContent = state.manage
-          ? `Mode kelola — centang lagu untuk aksi bersama. Menampilkan ${tracks.length} lagu.`
+          ? `Mode kelola · ${tracks.length} lagu`
           : `Menampilkan ${tracks.length} lagu`;
       }
       updateManageActions();
