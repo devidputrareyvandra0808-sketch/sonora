@@ -149,7 +149,6 @@ export default {
       els.shuffle?.setAttribute('aria-label', `Acak ${snap.shuffle ? 'aktif' : 'nonaktif'}`);
 
       els.repeat?.classList.toggle('is-active', snap.repeatMode !== 'off');
-      els.repeat?.classList.toggle('is-active', snap.repeatMode === 'one');
       els.repeat?.setAttribute('aria-pressed', String(snap.repeatMode !== 'off'));
       els.repeat?.setAttribute('aria-label', repeatLabel(snap.repeatMode));
 

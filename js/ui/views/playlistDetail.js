@@ -1,4 +1,4 @@
-import { emptyState, escapeHtml, icon, pageHead } from '../components.js';
+import { emptyState, escapeHtml, icon, openActionSheet, pageHead } from '../components.js';
 import { builtinByKind, builtinRouteParam, tracksForBuiltin } from '../../playlists/builtin.js';
 import {
   deletePlaylist,
@@ -17,8 +17,6 @@ let artworkUrls = new Set();
 
 let detail = null; // { kind: 'builtin'|'user', builtinKind, playlist, tracks }
 let unsubscribePlayer = null;
-let documentClickHandler = null;
-let documentKeyHandler = null;
 
 function shuffled(tracks) {
   const copy = [...tracks];
@@ -32,7 +30,7 @@ function shuffled(tracks) {
 function trackRow(track, index, total, isUser) {
   const favActive = track.isFavorite ? ' is-favorite' : '';
   return `
-    <div class="item-row track-row row-menu-wrap" data-track-row data-track-id="${escapeHtml(track.id)}">
+    <div class="item-row track-row" data-track-row data-track-id="${escapeHtml(track.id)}">
       <span class="item-art track-art" aria-hidden="true"><img data-artwork-img="${escapeHtml(track.artworkId ?? '')}" alt="" hidden /><span class="track-art-fallback">${icon('music')}</span></span>
       <button class="item-main track-main-btn" type="button" data-play-track="${escapeHtml(track.id)}" aria-label="Putar ${escapeHtml(track.title)}">
         <strong>${escapeHtml(track.title)}</strong>
@@ -40,16 +38,7 @@ function trackRow(track, index, total, isUser) {
       </button>
       <span class="track-meta">${formatDuration(track.duration)}</span>
       <button class="icon-btn fav-btn${favActive}" type="button" data-fav-track="${escapeHtml(track.id)}" aria-pressed="${track.isFavorite ? 'true' : 'false'}" aria-label="${track.isFavorite ? 'Hapus dari favorit' : 'Tambah ke favorit'}" title="Favorit">${icon('heart')}</button>
-      <button class="icon-btn" type="button" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="Menu lagu ${escapeHtml(track.title)}">${icon('dots')}</button>
-      <div class="row-menu" role="menu" hidden>
-        <button type="button" role="menuitem" data-track-action="play">${icon('play')} Putar</button>
-        <button type="button" role="menuitem" data-track-action="fav">${icon('heart')} ${track.isFavorite ? 'Hapus dari Favorit' : 'Tambah ke Favorit'}</button>
-        ${isUser ? `
-          <button type="button" role="menuitem" data-track-action="up" ${index === 0 ? 'disabled' : ''}>${icon('prev')} Pindah ke Atas</button>
-          <button type="button" role="menuitem" data-track-action="down" ${index === total - 1 ? 'disabled' : ''}>${icon('next')} Pindah ke Bawah</button>
-          <button type="button" role="menuitem" class="danger" data-track-action="remove">${icon('trash')} Hapus dari Playlist</button>
-        ` : ''}
-      </div>
+      <button class="icon-btn" type="button" data-track-menu="${escapeHtml(track.id)}" aria-haspopup="menu" aria-label="Menu lagu ${escapeHtml(track.title)}" title="Menu lagu">${icon('dots')}</button>
     </div>`;
 }
 
@@ -100,13 +89,7 @@ export default {
         <button class="btn btn-primary" type="button" id="detailPlayBtn" ${disabled}>${icon('play')} Putar</button>
         <button class="btn btn-ghost" type="button" id="detailShuffleBtn" ${disabled}>${icon('shuffle')} Acak</button>
         ${detail.isUser ? `
-          <div class="row-menu-wrap">
-            <button class="icon-btn" type="button" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="Menu playlist ${escapeHtml(name)}">${icon('dots')}</button>
-            <div class="row-menu" role="menu" hidden>
-              <button type="button" role="menuitem" data-detail-action="edit">${icon('edit')} Edit Playlist</button>
-              <button type="button" role="menuitem" class="danger" data-detail-action="delete">${icon('trash')} Hapus Playlist</button>
-            </div>
-          </div>
+          <button class="icon-btn detail-menu-btn" type="button" id="detailMenuBtn" aria-haspopup="menu" aria-label="Menu playlist ${escapeHtml(name)}" title="Menu playlist">${icon('dots')}</button>
         ` : ''}
       </div>
 
@@ -165,24 +148,6 @@ export default {
       });
     });
 
-    function closeAllMenus(except = null) {
-      rootElement.querySelectorAll('.row-menu').forEach((menu) => {
-        if (menu !== except) menu.hidden = true;
-      });
-      rootElement.querySelectorAll('[data-menu-toggle]').forEach((btn) => {
-        const menu = btn.parentElement?.querySelector('.row-menu');
-        if (menu !== except) btn.setAttribute('aria-expanded', 'false');
-      });
-    }
-    documentClickHandler = (event) => {
-      if (!event.target.closest('.row-menu-wrap')) closeAllMenus();
-    };
-    documentKeyHandler = (event) => {
-      if (event.key === 'Escape') closeAllMenus();
-    };
-    document.addEventListener('click', documentClickHandler);
-    document.addEventListener('keydown', documentKeyHandler);
-
     const rerender = () => window.dispatchEvent(new CustomEvent('sonora:data-changed'));
     const trackById = (id) => detail.tracks.find((t) => t.id === id);
 
@@ -240,15 +205,40 @@ export default {
     });
 
     rootElement.addEventListener('click', async (event) => {
-      const toggle = event.target.closest('[data-menu-toggle]');
-      if (toggle) {
-        const wrap = toggle.closest('.row-menu-wrap');
-        const menu = wrap?.querySelector('.row-menu');
-        if (!menu) return;
-        const willOpen = menu.hidden;
-        closeAllMenus();
-        menu.hidden = !willOpen;
-        toggle.setAttribute('aria-expanded', String(willOpen));
+      const trackMenuBtn = event.target.closest('[data-track-menu]');
+      if (trackMenuBtn) {
+        const track = trackById(trackMenuBtn.dataset.trackMenu);
+        if (!track) return;
+        const index = detail.tracks.findIndex((t) => t.id === track.id);
+        const items = [
+          {
+            label: 'Putar', iconName: 'play',
+            onClick: () => { void setQueueAndPlay(detail.tracks, track.id); },
+          },
+          {
+            label: track.isFavorite ? 'Hapus dari Favorit' : 'Tambah ke Favorit', iconName: 'heart',
+            onClick: () => { void toggleFavorite(track); },
+          },
+        ];
+        if (detail.isUser) {
+          items.push(
+            {
+              label: 'Pindah ke Atas', iconName: 'prev', disabled: index <= 0,
+              onClick: () => { void moveTrack(track.id, 'up'); },
+            },
+            {
+              label: 'Pindah ke Bawah', iconName: 'next', disabled: index < 0 || index >= detail.tracks.length - 1,
+              onClick: () => { void moveTrack(track.id, 'down'); },
+            },
+            {
+              label: 'Hapus dari Playlist', iconName: 'trash', danger: true,
+              onClick: () => {
+                void removeTrackFromPlaylist(detail.playlist.id, track.id).then(() => rerender());
+              },
+            },
+          );
+        }
+        openActionSheet({ title: track.title, items });
         return;
       }
 
@@ -265,45 +255,35 @@ export default {
         return;
       }
 
-      const detailAction = event.target.closest('[data-detail-action]');
-      if (detailAction && detail.isUser) {
-        closeAllMenus();
-        if (detailAction.dataset.detailAction === 'edit') {
-          const nameInput = rootElement.querySelector('#detailPlaylistName');
-          const descInput = rootElement.querySelector('#detailPlaylistDesc');
-          if (nameInput) nameInput.value = detail.playlist.name ?? '';
-          if (descInput) descInput.value = detail.playlist.description ?? '';
-          editDialog?.showModal();
-          nameInput?.select();
-        } else if (detailAction.dataset.detailAction === 'delete') {
-          const text = rootElement.querySelector('#detailDeleteText');
-          if (text) text.textContent = `“${detail.playlist.name}” akan dihapus. Lagu-lagunya tetap aman di Library.`;
-          deleteDialog?.showModal();
-        }
+      const detailMenuBtn = event.target.closest('#detailMenuBtn');
+      if (detailMenuBtn && detail.isUser) {
+        openActionSheet({
+          title: detail.playlist.name,
+          items: [
+            {
+              label: 'Edit Playlist', iconName: 'edit',
+              onClick: () => {
+                const nameInput = rootElement.querySelector('#detailPlaylistName');
+                const descInput = rootElement.querySelector('#detailPlaylistDesc');
+                if (nameInput) nameInput.value = detail.playlist.name ?? '';
+                if (descInput) descInput.value = detail.playlist.description ?? '';
+                editDialog?.showModal();
+                nameInput?.select();
+              },
+            },
+            {
+              label: 'Hapus Playlist', iconName: 'trash', danger: true,
+              onClick: () => {
+                const text = rootElement.querySelector('#detailDeleteText');
+                if (text) text.textContent = `“${detail.playlist.name}” akan dihapus. Lagu-lagunya tetap aman di Library.`;
+                deleteDialog?.showModal();
+              },
+            },
+          ],
+        });
         return;
       }
 
-      const trackActionBtn = event.target.closest('[data-track-action]');
-      if (!trackActionBtn || trackActionBtn.disabled) return;
-      const wrap = trackActionBtn.closest('[data-track-row]');
-      const trackId = wrap?.dataset.trackId;
-      const track = trackId ? trackById(trackId) : null;
-      if (!track) return;
-      closeAllMenus();
-      const action = trackActionBtn.dataset.trackAction;
-
-      if (action === 'play') {
-        await setQueueAndPlay(detail.tracks, track.id);
-      } else if (action === 'fav') {
-        await toggleFavorite(track);
-      } else if (action === 'up') {
-        await moveTrack(track.id, 'up');
-      } else if (action === 'down') {
-        await moveTrack(track.id, 'down');
-      } else if (action === 'remove' && detail.isUser) {
-        await removeTrackFromPlaylist(detail.playlist.id, track.id);
-        rerender();
-      }
     });
   },
 
@@ -311,10 +291,7 @@ export default {
     unsubscribePlayer?.();
     unsubscribePlayer = null;
     revokeArtworkUrls(artworkUrls);
-    if (documentClickHandler) document.removeEventListener('click', documentClickHandler);
-    if (documentKeyHandler) document.removeEventListener('keydown', documentKeyHandler);
-    documentClickHandler = null;
-    documentKeyHandler = null;
+    // Action sheet <dialog> membersihkan dirinya sendiri saat ditutup.
   },
 };
 

@@ -42,16 +42,61 @@
 .mini-meta:hover strong { color: var(--accent); }
 .mini-controls { display: flex; align-items: center; gap: var(--space-2); }
 .mini-controls .play-btn { width: 48px; height: 48px; }
-.mini-open {
-  display: inline-flex; align-items: center; gap: var(--space-2);
-  min-height: 44px; padding: 0 var(--space-4);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--accent);
-  font-weight: 650; font-size: 0.9rem;
-  flex: none;
+a.mini-artwork:hover { background: var(--surface-hover); }
+/* Di halaman Sedang Diputar mini-player tidak perlu tampil (kontrolnya sudah ada di sana). */
+body[data-route="now-playing"] .mini-player,
+body[data-route="now-playing"] .playback-toast { display: none; }
+
+/* ---------- Toast "Sedang diputar" ---------- */
+.playback-toast {
+  position: fixed; z-index: 60;
+  left: 50%;
+  bottom: calc(var(--mini-player-h) + var(--space-6));
+  width: min(440px, calc(100vw - 32px));
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-l);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transform: translate(-50%, 12px);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+  pointer-events: none;
 }
-.mini-open:hover { background: var(--surface-hover); }
+.playback-toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+.playback-toast-art {
+  width: 48px; height: 48px; flex: none;
+  display: grid; place-items: center;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  color: var(--accent);
+  overflow: hidden;
+}
+.playback-toast-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.playback-toast-meta { min-width: 0; flex: 1; display: block; }
+.playback-toast-meta small {
+  display: block;
+  color: var(--accent);
+  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+}
+.playback-toast-meta strong {
+  display: block; font-size: 0.95rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.playback-toast-meta > span {
+  display: block; color: var(--text-muted); font-size: 0.83rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.toast-close {
+  width: 40px; height: 40px; flex: none;
+  display: grid; place-items: center;
+  border: 0; border-radius: 50%;
+  background: transparent; color: var(--text-muted);
+  pointer-events: auto;
+}
+.toast-close:hover { background: var(--surface-hover); color: var(--text); }
+.toast-close-icon { width: 20px; height: 20px; transform: rotate(45deg); }
 
 /* ---------- Now Playing ---------- */
 .now-playing-layout {
@@ -118,8 +163,9 @@
     bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + var(--space-2));
     padding: var(--space-2) var(--space-3);
   }
-  .mini-open span { display: none; }
-  .mini-open { padding: 0; width: 44px; justify-content: center; border-radius: 50%; }
+  .playback-toast {
+    bottom: calc(var(--bottom-nav-h) + var(--mini-player-h) + var(--space-5) + env(safe-area-inset-bottom));
+  }
   .now-playing-layout { grid-template-columns: 1fr; gap: var(--space-5); }
   .np-artwork { max-width: 340px; margin: 0 auto; width: 100%; }
 }

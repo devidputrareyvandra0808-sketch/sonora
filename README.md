@@ -23,14 +23,19 @@ file aplikasi — tidak pernah menyimpan musik pengguna.
   putar/acak playlist, playlist bawaan, favorit, kategori Library, grup Album/Artis,
   pencarian (termasuk nama playlist), multi-select, dan edit metadata.
 - **Tahap 5 — PWA & Offline (selesai):** manifest + ikon 192/512, Service Worker
-  cache-first (`sonora-v1`) untuk app-shell, tombol Instal SONORA bila browser
+  cache-first (`sonora-v4`) untuk app-shell, tombol Instal SONORA bila browser
   menawarkan, dan indikator Online/Offline. Musik tetap di IndexedDB, bukan di cache.
 - **Tahap 6 — Folder & Backup (selesai):** Folder Music via File System Access API
   (Chrome/Edge; browser lain memakai Import Music) dengan status ketersediaan file
   dan tombol impor salinan permanen; Backup Penuh `.zip` (audio + artwork +
   metadata + playlist, ditulis per-file tanpa memuat seluruh backup ke memori)
   dan Backup Metadata `.json`, lengkap dengan restore anti-dobel via fingerprint.
-- Tahap 7 berikutnya: deploy gratis ke GitHub Pages agar bisa dibuka dari HP.
+- **Tahap 7 — UI, Notifikasi & Deploy (selesai, v0.7.0):** deploy gratis ke GitHub
+  Pages, notifikasi pemutaran sistem (Media Session) + toast dalam aplikasi,
+  menu ⋯ sebagai action sheet (tidak lagi tertutup elemen lain), mini-player
+  yang hilang saat kosong/double tombol play dihapus, navigasi bawah 5 item,
+  dan mode Kelola Library yang ringkas (satu menu ⋯ per lagu, checkbox custom,
+  bar aksi sticky).
 
 Rencana tahap lengkap: lihat `tests/CHECKLIST.md`.
 
@@ -49,7 +54,7 @@ Bila Python terpasang, `python -m http.server 8000 --bind 127.0.0.1` juga bisa.)
 > Service Worker dan penyimpanan browser membutuhkan origin yang aman (localhost/HTTPS).
 > Navigasi memakai hash (`#/home`, `#/library`, …) sehingga aman di GitHub Pages sub-path.
 
-## Deploy (Tahap 7, belum sekarang)
+## Deploy (GitHub Pages — sudah live)
 
 1. Buat akun GitHub dan repository publik bernama `sonora` (kode saja — tanpa musik).
 2. Push seluruh isi folder ini ke repository tersebut.

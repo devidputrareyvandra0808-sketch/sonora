@@ -8,8 +8,11 @@ import { getSettings, setPlaybackPreferences } from '../theme.js';
  * jalan saat berpindah halaman. Mendukung Media Session API bila tersedia.
  */
 
-const audio = new Audio();
+// Elemen <audio> persisten dari DOM (index.html) agar sesi media/notifikasi
+// sistem stabil di HP; fallback ke elemen lepas bila DOM belum punya.
+const audio = document.getElementById('sonoraAudio') ?? new Audio();
 audio.preload = 'metadata';
+audio.playsInline = true;
 
 const state = {
   queue: [],
@@ -22,6 +25,8 @@ const state = {
   shuffle: false,
   repeatMode: 'off', // 'off' | 'all' | 'one'
   artworkUrl: null,
+  artworkSize: null,
+  artworkType: null,
   error: null,
 };
 
@@ -42,6 +47,8 @@ function snapshot() {
     shuffle: state.shuffle,
     repeatMode: state.repeatMode,
     artworkUrl: state.artworkUrl,
+    artworkSize: state.artworkSize,
+    artworkType: state.artworkType,
     error: state.error,
   };
 }
@@ -53,6 +60,7 @@ function notify() {
   });
   syncMiniPlayer(snap);
   syncMediaSession(snap);
+  syncPlaybackToast(snap);
 }
 
 export function subscribePlayer(fn) {
@@ -72,8 +80,10 @@ let miniEls = null;
 function cacheMiniEls() {
   if (miniEls) return miniEls;
   miniEls = {
+    root: document.getElementById('miniPlayer'),
     icon: document.getElementById('miniArtworkIcon'),
     img: document.getElementById('miniArtworkImg'),
+    artLink: document.getElementById('miniArtworkLink'),
     link: document.getElementById('miniMetaLink'),
     title: document.getElementById('miniTitle'),
     artist: document.getElementById('miniArtist'),
@@ -91,15 +101,20 @@ function syncMiniPlayer(snap) {
   if (!els.title) return;
   const hasTrack = Boolean(snap.track);
 
+  // Tanpa lagu, mini-player hilang sama sekali (tidak ada teks "Belum ada lagu").
+  if (els.root) els.root.hidden = !hasTrack;
+  document.body.classList.toggle('has-track', hasTrack);
+
   els.title.textContent = snap.track?.title ?? 'Belum ada lagu';
   els.artist.textContent = snap.track
     ? `${snap.track.artist ?? 'Artis tidak diketahui'}${snap.error ? ' · tidak dapat diputar' : ''}`
     : 'Impor untuk mulai';
 
   if (els.link) {
-    els.link.href = hasTrack ? '#/now-playing' : '#/import';
-    els.link.title = hasTrack ? 'Buka pemutar penuh' : 'Impor lagu untuk mulai memutar';
+    els.link.href = '#/now-playing';
+    els.link.title = 'Buka pemutar penuh';
   }
+  if (els.artLink) els.artLink.href = '#/now-playing';
 
   const showImg = Boolean(snap.artworkUrl);
   if (els.img) {
@@ -116,25 +131,111 @@ function syncMiniPlayer(snap) {
   if (els.progress) els.progress.style.width = `${percent}%`;
 }
 
+/* ---------- Toast "Sedang diputar" (dalam aplikasi) ---------- */
+
+let toastEls = null;
+let toastTimer = null;
+let toastHideTimer = null;
+let announcedTrackId = null;
+let pendingTrackId = null;
+
+function cacheToastEls() {
+  if (toastEls) return toastEls;
+  toastEls = {
+    root: document.getElementById('playbackToast'),
+    icon: document.getElementById('toastArtworkIcon'),
+    img: document.getElementById('toastArtworkImg'),
+    title: document.getElementById('toastTitle'),
+    artist: document.getElementById('toastArtist'),
+    close: document.getElementById('toastCloseBtn'),
+  };
+  toastEls.close?.addEventListener('click', () => hidePlaybackToast(true));
+  return toastEls;
+}
+
+function hidePlaybackToast(immediate = false) {
+  const els = cacheToastEls();
+  if (!els.root) return;
+  clearTimeout(toastTimer);
+  els.root.classList.remove('is-visible');
+  clearTimeout(toastHideTimer);
+  if (immediate) {
+    els.root.hidden = true;
+  } else {
+    toastHideTimer = setTimeout(() => { els.root.hidden = true; }, 240);
+  }
+}
+
+function showPlaybackToast(snap) {
+  const els = cacheToastEls();
+  if (!els.root || !snap.track) return;
+  clearTimeout(toastHideTimer);
+  clearTimeout(toastTimer);
+
+  els.title.textContent = snap.track.title ?? 'Lagu tanpa judul';
+  els.artist.textContent = snap.track.artist ?? 'Artis tidak diketahui';
+  const showImg = Boolean(snap.artworkUrl);
+  if (els.img) {
+    els.img.hidden = !showImg;
+    if (showImg && els.img.getAttribute('src') !== snap.artworkUrl) els.img.src = snap.artworkUrl;
+  }
+  if (els.icon) els.icon.hidden = showImg;
+
+  els.root.hidden = false;
+  void els.root.offsetWidth; // paksa reflow agar transisi masuk berjalan
+  els.root.classList.add('is-visible');
+  toastTimer = setTimeout(() => hidePlaybackToast(), 3800);
+}
+
+function syncPlaybackToast(snap) {
+  const els = cacheToastEls();
+  if (!els.root) return;
+  if (!snap.track) {
+    announcedTrackId = null;
+    pendingTrackId = null;
+    hidePlaybackToast(true);
+    return;
+  }
+  if (snap.error) { pendingTrackId = null; return; }
+  if (snap.track.id !== announcedTrackId && snap.track.id !== pendingTrackId) {
+    pendingTrackId = snap.track.id;
+  }
+  if (pendingTrackId === snap.track.id && snap.isPlaying) {
+    announcedTrackId = snap.track.id;
+    pendingTrackId = null;
+    showPlaybackToast(snap);
+  }
+}
+
 /* ---------- Media Session API ---------- */
+
+let mediaMetadataKey = null;
 
 function syncMediaSession(snap) {
   if (!('mediaSession' in navigator)) return;
   try {
-    if (snap.track) {
-      const artwork = snap.artworkUrl
-        ? [{ src: snap.artworkUrl, sizes: '320x320', type: 'image/jpeg' }]
-        : [];
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: snap.track.title ?? 'Lagu tanpa judul',
-        artist: snap.track.artist ?? 'Artis tidak diketahui',
-        album: snap.track.album ?? '',
-        artwork,
-      });
-    } else {
-      navigator.mediaSession.metadata = null;
+    const key = snap.track
+      ? [snap.track.id, snap.track.title, snap.track.artist, snap.track.album, snap.artworkUrl ?? '', snap.artworkSize ?? '', snap.artworkType ?? ''].join('|')
+      : null;
+    if (key !== mediaMetadataKey) {
+      mediaMetadataKey = key;
+      if (snap.track) {
+        const artwork = snap.artworkUrl
+          ? [{ src: snap.artworkUrl, sizes: snap.artworkSize || '320x320', type: snap.artworkType || 'image/jpeg' }]
+          : [];
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: snap.track.title ?? 'Lagu tanpa judul',
+          artist: snap.track.artist ?? 'Artis tidak diketahui',
+          album: snap.track.album ?? '',
+          artwork,
+        });
+      } else {
+        navigator.mediaSession.metadata = null;
+      }
     }
-    navigator.mediaSession.playbackState = snap.isPlaying ? 'playing' : 'paused';
+    navigator.mediaSession.playbackState = !snap.track
+      ? 'none'
+      : snap.isPlaying ? 'playing' : 'paused';
 
     if (snap.duration > 0 && Number.isFinite(snap.currentTime)) {
       navigator.mediaSession.setPositionState?.({
@@ -159,6 +260,14 @@ function bindMediaSessionActions() {
     seekto: (details) => {
       if (typeof details?.seekTime === 'number') seekTo(details.seekTime);
     },
+    seekbackward: (details) => {
+      const offset = typeof details?.seekOffset === 'number' ? details.seekOffset : 10;
+      seekTo((audio.currentTime || 0) - offset);
+    },
+    seekforward: (details) => {
+      const offset = typeof details?.seekOffset === 'number' ? details.seekOffset : 10;
+      seekTo((audio.currentTime || 0) + offset);
+    },
   };
   for (const [action, handler] of Object.entries(actions)) {
     try { navigator.mediaSession.setActionHandler(action, handler); } catch { /* abaikan */ }
@@ -176,6 +285,8 @@ function revokeUrls() {
     URL.revokeObjectURL(state.artworkUrl);
     state.artworkUrl = null;
   }
+  state.artworkSize = null;
+  state.artworkType = null;
 }
 
 async function loadCurrentTrack({ autoplay = true } = {}) {
@@ -222,6 +333,16 @@ async function loadCurrentTrack({ autoplay = true } = {}) {
       const blob = await getArtworkBlob(track.artworkId);
       if (token === loadToken && blob) {
         state.artworkUrl = URL.createObjectURL(blob);
+        state.artworkType = blob.type || 'image/jpeg';
+        try {
+          const bitmap = await createImageBitmap(blob);
+          if (token === loadToken && bitmap) {
+            state.artworkSize = `${bitmap.width}x${bitmap.height}`;
+            bitmap.close?.();
+          }
+        } catch {
+          /* Ukuran artwork hanya untuk notifikasi sistem; gagal pun tidak fatal. */
+        }
       }
     } catch {
       /* artwork gagal dimuat tidak menghalangi pemutaran */
@@ -377,6 +498,8 @@ function handleEnded() {
 export function initPlayer() {
   if (initialized) return;
   initialized = true;
+  if (!audio.isConnected) document.body.appendChild(audio);
+  audio.playsInline = true;
 
   const prefs = getSettings();
   state.volume = typeof prefs.volume === 'number' ? prefs.volume : 1;

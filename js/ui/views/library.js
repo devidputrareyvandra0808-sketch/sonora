@@ -1,4 +1,4 @@
-import { emptyState, escapeHtml, icon, pageHead } from '../components.js';
+import { emptyState, escapeHtml, icon, openActionSheet, pageHead } from '../components.js';
 import { deleteTrack, listTracks, updateTrack } from '../../db/trackRepo.js';
 import {
   addTracksToPlaylist,
@@ -6,7 +6,7 @@ import {
   listPlaylists,
 } from '../../db/playlistRepo.js';
 import { BUILTIN_PLAYLISTS, builtinRouteParam } from '../../playlists/builtin.js';
-import { setQueueAndPlay, subscribePlayer } from '../../player/playerController.js';
+import { getPlayerState, setQueueAndPlay, subscribePlayer } from '../../player/playerController.js';
 import { createFingerprint } from '../../import/fileImport.js';
 import { formatDuration } from '../../utils/format.js';
 import { hydrateArtworkImages, revokeArtworkUrls } from '../../utils/artworkImages.js';
@@ -52,7 +52,6 @@ function searchableText(track) {
 function trackRowHtml(track, state) {
   const selected = state.selected.has(track.id);
   const favClass = track.isFavorite ? ' is-favorite' : '';
-  const manageHidden = state.manage ? '' : 'hidden';
   const unavailableText = track.folderAvailable === false
     ? ' · Folder tidak tersedia'
     : track.sourceType === 'backup-metadata'
@@ -60,18 +59,19 @@ function trackRowHtml(track, state) {
       : track.sourceType === 'folder'
         ? ' · Folder'
         : '';
+  const manageOnlyHidden = state.manage ? '' : 'hidden';
+  const normalOnlyHidden = state.manage ? 'hidden' : '';
   return `
-    <div class="item-row track-row" data-track-row data-track-id="${escapeHtml(track.id)}">
-      <input class="track-select" type="checkbox" data-select-track="${escapeHtml(track.id)}" ${selected ? 'checked' : ''} ${manageHidden} aria-label="Pilih ${escapeHtml(track.title)}" />
+    <div class="item-row track-row${state.manage ? ' is-manage' : ''}" data-track-row data-track-id="${escapeHtml(track.id)}">
+      <input class="track-select" type="checkbox" data-select-track="${escapeHtml(track.id)}" ${selected ? 'checked' : ''} ${manageOnlyHidden} aria-label="Pilih ${escapeHtml(track.title)}" />
       <span class="item-art track-art" aria-hidden="true"><img data-artwork-img="${escapeHtml(track.artworkId ?? '')}" alt="" hidden /><span class="track-art-fallback">${icon('music')}</span></span>
       <button class="item-main track-main-btn" type="button" data-play-track="${escapeHtml(track.id)}" aria-label="Putar ${escapeHtml(track.title)}">
         <strong>${escapeHtml(track.title)}${track.isFavorite ? '' : ''}</strong>
         <small>${escapeHtml(track.artist)} — ${escapeHtml(track.album)}${unavailableText}</small>
       </button>
-      <span class="track-meta">${formatDuration(track.duration)}</span>
-      <button class="icon-btn fav-btn${favClass}" type="button" data-fav-track="${escapeHtml(track.id)}" aria-pressed="${track.isFavorite ? 'true' : 'false'}" aria-label="${track.isFavorite ? 'Hapus dari favorit' : 'Tambah ke favorit'}" title="Favorit">${icon('heart')}</button>
-      <button class="icon-btn" type="button" data-edit-track="${escapeHtml(track.id)}" aria-label="Edit metadata ${escapeHtml(track.title)}" title="Edit metadata" ${manageHidden}>${icon('edit')}</button>
-      <button class="icon-btn danger-hover" type="button" data-delete-track="${escapeHtml(track.id)}" data-delete-title="${escapeHtml(track.title)}" aria-label="Hapus ${escapeHtml(track.title)}" title="Hapus lagu dari SONORA" ${manageHidden}>${icon('trash')}</button>
+      <span class="track-meta" ${normalOnlyHidden}>${formatDuration(track.duration)}</span>
+      <button class="icon-btn fav-btn${favClass}" type="button" data-fav-track="${escapeHtml(track.id)}" aria-pressed="${track.isFavorite ? 'true' : 'false'}" aria-label="${track.isFavorite ? 'Hapus dari favorit' : 'Tambah ke favorit'}" title="Favorit" ${normalOnlyHidden}>${icon('heart')}</button>
+      <button class="icon-btn" type="button" data-track-actions-track="${escapeHtml(track.id)}" aria-haspopup="menu" aria-label="Menu lagu ${escapeHtml(track.title)}" title="Menu lagu" ${manageOnlyHidden}>${icon('dots')}</button>
     </div>`;
 }
 
@@ -123,7 +123,7 @@ export default {
           <label class="faint" for="library-search" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Cari di Library</label>
           <input class="search-field" id="library-search" type="search" placeholder="Cari judul, artis, album, playlist…" aria-describedby="library-count" autocomplete="off" />
           <label class="faint" for="library-sort" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Urutkan lagu</label>
-          <select class="btn btn-ghost library-sort" id="library-sort">
+          <select class="library-sort" id="library-sort">
             <option value="added-desc">Baru ditambahkan</option>
             <option value="title-asc">Judul A–Z</option>
             <option value="artist-asc">Artis A–Z</option>
@@ -141,8 +141,8 @@ export default {
 
       <div class="manage-actions" id="manageActions" hidden>
         <strong id="manageSelectionText">0 dipilih</strong>
-        <button class="btn btn-primary" type="button" id="addSelectedBtn" disabled>Tambah ke Playlist</button>
-        <button class="btn btn-ghost" type="button" id="favSelectedBtn" disabled>Favoritkan</button>
+        <button class="btn btn-primary" type="button" id="addSelectedBtn" disabled>Ke Playlist</button>
+        <button class="btn btn-ghost" type="button" id="favSelectedBtn" disabled>Favorit</button>
         <button class="btn btn-danger-ghost" type="button" id="deleteSelectedBtn" disabled>Hapus</button>
         <span class="small muted" id="manageStatus" aria-live="polite"></span>
       </div>
@@ -383,8 +383,9 @@ export default {
       }
       updateManageActions();
       // Terapkan highlight lagu yang sedang diputar pada baris baru.
+      const playingId = getPlayerState().track?.id ?? null;
       content.querySelectorAll('[data-track-row]').forEach((row) => {
-        row.classList.toggle('is-playing', row.dataset.trackId === content.querySelector('[data-track-row].is-playing')?.dataset.trackId);
+        row.classList.toggle('is-playing', row.dataset.trackId === playingId);
       });
     }
 
@@ -593,6 +594,29 @@ export default {
         state.groupKey = group.key;
         state.category = group.kind;
         renderContent();
+        return;
+      }
+
+      const actionsBtn = event.target.closest('[data-track-actions-track]');
+      if (actionsBtn) {
+        const track = tracksCache.find((t) => t.id === actionsBtn.dataset.trackActionsTrack);
+        if (!track) return;
+        openActionSheet({
+          title: track.title,
+          items: [
+            {
+              label: 'Edit Metadata', iconName: 'edit',
+              onClick: () => openEditDialog(track.id),
+            },
+            {
+              label: 'Hapus Lagu', iconName: 'trash', danger: true,
+              onClick: () => openDeleteDialog(
+                [track.id],
+                `“${track.title}” dan salinan audionya di SONORA akan dihapus permanen. File asli di perangkat tidak ikut terhapus.`,
+              ),
+            },
+          ],
+        });
         return;
       }
 

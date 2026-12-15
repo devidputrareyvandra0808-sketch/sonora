@@ -1,4 +1,4 @@
-import { emptyState, escapeHtml, icon, pageHead } from '../components.js';
+import { emptyState, escapeHtml, icon, openActionSheet, pageHead } from '../components.js';
 import { BUILTIN_PLAYLISTS, builtinRouteParam, tracksForBuiltin } from '../../playlists/builtin.js';
 import {
   createPlaylist,
@@ -12,8 +12,6 @@ import { formatDuration } from '../../utils/format.js';
 
 let lastTracks = [];
 let lastPlaylists = [];
-let documentClickHandler = null;
-let documentKeyHandler = null;
 
 function tracksForMenuKey(key) {
   if (key.startsWith('builtin:')) {
@@ -35,9 +33,8 @@ function shuffled(tracks) {
 }
 
 function playlistRow({ menuKey, name, description, iconName, count, seconds, href, isUser }) {
-  const disabled = count === 0 ? 'disabled' : '';
   return `
-    <div class="item-row row-menu-wrap" data-playlist-key="${escapeHtml(menuKey)}">
+    <div class="item-row" data-playlist-key="${escapeHtml(menuKey)}" data-playlist-name="${escapeHtml(name)}">
       <a class="playlist-link" href="${href}" aria-label="Buka playlist ${escapeHtml(name)}">
         <span class="item-art" aria-hidden="true">${icon(iconName)}</span>
         <span class="item-main">
@@ -46,15 +43,7 @@ function playlistRow({ menuKey, name, description, iconName, count, seconds, hre
         </span>
         <span class="track-meta">${count} lagu · ${formatDuration(seconds)}</span>
       </a>
-      <button class="icon-btn" type="button" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-label="Menu playlist ${escapeHtml(name)}">${icon('dots')}</button>
-      <div class="row-menu" role="menu" hidden>
-        <button type="button" role="menuitem" data-action="play" ${disabled}>${icon('play')} Putar</button>
-        <button type="button" role="menuitem" data-action="shuffle" ${disabled}>${icon('shuffle')} Putar Acak</button>
-        ${isUser ? `
-          <button type="button" role="menuitem" data-action="edit">${icon('edit')} Edit</button>
-          <button type="button" role="menuitem" class="danger" data-action="delete">${icon('trash')} Hapus Playlist</button>
-        ` : ''}
-      </div>
+      <button class="icon-btn" type="button" data-playlist-menu aria-haspopup="menu" aria-label="Menu playlist ${escapeHtml(name)}" title="Menu playlist">${icon('dots')}</button>
     </div>`;
 }
 
@@ -163,25 +152,6 @@ export default {
     let editingId = null;
     let pendingDeleteId = null;
 
-    function closeAllMenus(except = null) {
-      rootElement.querySelectorAll('.row-menu').forEach((menu) => {
-        if (menu !== except) menu.hidden = true;
-      });
-      rootElement.querySelectorAll('[data-menu-toggle]').forEach((btn) => {
-        const menu = btn.parentElement?.querySelector('.row-menu');
-        if (menu !== except) btn.setAttribute('aria-expanded', 'false');
-      });
-    }
-
-    documentClickHandler = (event) => {
-      if (!event.target.closest('.row-menu-wrap')) closeAllMenus();
-    };
-    documentKeyHandler = (event) => {
-      if (event.key === 'Escape') closeAllMenus();
-    };
-    document.addEventListener('click', documentClickHandler);
-    document.addEventListener('keydown', documentKeyHandler);
-
     rootElement.querySelector('#createPlaylistBtn')?.addEventListener('click', () => {
       editingId = null;
       if (dialogTitle) dialogTitle.textContent = 'Playlist Baru';
@@ -225,57 +195,54 @@ export default {
       }
     });
 
-    rootElement.addEventListener('click', async (event) => {
-      const toggle = event.target.closest('[data-menu-toggle]');
-      if (toggle) {
-        const wrap = toggle.closest('.row-menu-wrap');
-        const menu = wrap?.querySelector('.row-menu');
-        if (!menu) return;
-        const willOpen = menu.hidden;
-        closeAllMenus();
-        menu.hidden = !willOpen;
-        toggle.setAttribute('aria-expanded', String(willOpen));
-        return;
-      }
-
-      const actionBtn = event.target.closest('[data-action]');
-      if (!actionBtn || actionBtn.disabled) return;
-      const wrap = actionBtn.closest('[data-playlist-key]');
+    rootElement.addEventListener('click', (event) => {
+      const menuBtn = event.target.closest('[data-playlist-menu]');
+      if (!menuBtn) return;
+      const wrap = menuBtn.closest('[data-playlist-key]');
       const key = wrap?.dataset.playlistKey;
       if (!key) return;
-      const action = actionBtn.dataset.action;
-      closeAllMenus();
 
-      if (action === 'play' || action === 'shuffle') {
-        const songs = tracksForMenuKey(key);
-        if (!songs.length) return;
-        await setQueueAndPlay(action === 'shuffle' ? shuffled(songs) : songs, 0);
-        return;
-      }
-
+      const songs = tracksForMenuKey(key);
       const playlist = lastPlaylists.find((item) => item.id === key);
-      if (!playlist) return;
-
-      if (action === 'edit') {
-        editingId = playlist.id;
-        if (dialogTitle) dialogTitle.textContent = 'Edit Playlist';
-        if (nameInput) nameInput.value = playlist.name ?? '';
-        if (descInput) descInput.value = playlist.description ?? '';
-        dialog?.showModal();
-        nameInput?.focus();
-        nameInput?.select();
-      } else if (action === 'delete') {
-        pendingDeleteId = playlist.id;
-        if (deleteText) deleteText.textContent = `“${playlist.name}” akan dihapus. Lagu-lagunya tetap aman di Library.`;
-        deleteDialog?.showModal();
+      const items = [
+        {
+          label: 'Putar', iconName: 'play', disabled: !songs.length,
+          onClick: () => { if (songs.length) void setQueueAndPlay(songs, 0); },
+        },
+        {
+          label: 'Putar Acak', iconName: 'shuffle', disabled: !songs.length,
+          onClick: () => { if (songs.length) void setQueueAndPlay(shuffled(songs), 0); },
+        },
+      ];
+      if (playlist) {
+        items.push(
+          {
+            label: 'Edit', iconName: 'edit',
+            onClick: () => {
+              editingId = playlist.id;
+              if (dialogTitle) dialogTitle.textContent = 'Edit Playlist';
+              if (nameInput) nameInput.value = playlist.name ?? '';
+              if (descInput) descInput.value = playlist.description ?? '';
+              dialog?.showModal();
+              nameInput?.focus();
+              nameInput?.select();
+            },
+          },
+          {
+            label: 'Hapus Playlist', iconName: 'trash', danger: true,
+            onClick: () => {
+              pendingDeleteId = playlist.id;
+              if (deleteText) deleteText.textContent = `“${playlist.name}” akan dihapus. Lagu-lagunya tetap aman di Library.`;
+              deleteDialog?.showModal();
+            },
+          },
+        );
       }
+      openActionSheet({ title: wrap.dataset.playlistName || 'Playlist', items });
     });
   },
 
   unmount() {
-    if (documentClickHandler) document.removeEventListener('click', documentClickHandler);
-    if (documentKeyHandler) document.removeEventListener('keydown', documentKeyHandler);
-    documentClickHandler = null;
-    documentKeyHandler = null;
+    // Action sheet <dialog> membersihkan dirinya sendiri saat ditutup.
   },
 };

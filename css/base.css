@@ -49,9 +49,16 @@ button:disabled, input:disabled { cursor: not-allowed; opacity: 0.45; }
   width: 100%;
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: var(--space-6) var(--space-6) calc(var(--mini-player-h) + var(--space-7));
+  padding: var(--space-6) var(--space-6) var(--space-7);
   animation: view-in 0.28s ease both;
   outline: none;
+}
+/* Ruang bawah halaman hanya ditambah saat mini-player benar-benar tampil. */
+body.has-track .view {
+  padding-bottom: calc(var(--mini-player-h) + var(--space-7) + var(--space-4));
+}
+body.has-track[data-route="now-playing"] .view {
+  padding-bottom: var(--space-7);
 }
 @keyframes view-in {
   from { opacity: 0; transform: translateY(8px); }
@@ -193,7 +200,13 @@ button:disabled, input:disabled { cursor: not-allowed; opacity: 0.45; }
   .bottom-nav { display: flex; }
   .view {
     padding: var(--space-5) var(--space-4)
-      calc(var(--bottom-nav-h) + var(--mini-player-h) + var(--space-6) + env(safe-area-inset-bottom));
+      calc(var(--bottom-nav-h) + var(--space-6) + env(safe-area-inset-bottom));
+  }
+  body.has-track .view {
+    padding-bottom: calc(var(--bottom-nav-h) + var(--mini-player-h) + var(--space-6) + var(--space-2) + env(safe-area-inset-bottom));
+  }
+  body.has-track[data-route="now-playing"] .view {
+    padding-bottom: calc(var(--bottom-nav-h) + var(--space-6) + env(safe-area-inset-bottom));
   }
 }
 

@@ -92,14 +92,33 @@
     </div>
   </div>
 
-  <!-- Mini-player persisten. Pada Tahap 1 belum ada lagu, jadi kontrolnya nonaktif secara jujur. -->
-  <section class="mini-player" aria-label="Pemutar mini">
+  <!-- Elemen audio persisten: ditempel ke DOM agar sesi media/notifikasi sistem lebih stabil di HP. -->
+  <audio id="sonoraAudio" preload="metadata"></audio>
+
+  <!-- Notifikasi dalam aplikasi saat lagu berganti (tanpa tombol putar tambahan). -->
+  <div class="playback-toast" id="playbackToast" role="status" aria-live="polite" hidden>
+    <span class="playback-toast-art" aria-hidden="true">
+      <span id="toastArtworkIcon"><svg class="icon"><use href="#i-music"/></svg></span>
+      <img id="toastArtworkImg" alt="" hidden />
+    </span>
+    <span class="playback-toast-meta">
+      <small>Sedang diputar</small>
+      <strong id="toastTitle"></strong>
+      <span id="toastArtist"></span>
+    </span>
+    <button class="toast-close" id="toastCloseBtn" type="button" aria-label="Tutup notifikasi pemutaran" title="Tutup">
+      <svg class="icon toast-close-icon" aria-hidden="true"><use href="#i-plus"/></svg>
+    </button>
+  </div>
+
+  <!-- Mini-player persisten. Sembunyi total sampai ada lagu yang dipilih. -->
+  <section class="mini-player" id="miniPlayer" aria-label="Pemutar mini" hidden>
     <div class="mini-progress" aria-hidden="true"><div class="mini-progress-fill" id="miniProgressFill"></div></div>
-    <div class="mini-artwork" aria-hidden="true">
+    <a class="mini-artwork" id="miniArtworkLink" href="#/now-playing" aria-label="Buka pemutar penuh" title="Buka pemutar penuh">
       <span id="miniArtworkIcon"><svg class="icon"><use href="#i-music"/></svg></span>
       <img id="miniArtworkImg" alt="" hidden />
-    </div>
-    <a class="mini-meta" id="miniMetaLink" href="#/import" title="Impor lagu untuk mulai memutar">
+    </a>
+    <a class="mini-meta" id="miniMetaLink" href="#/now-playing" title="Buka pemutar penuh">
       <strong id="miniTitle">Belum ada lagu</strong>
       <small id="miniArtist">Impor untuk mulai</small>
     </a>
@@ -108,14 +127,12 @@
       <button class="play-btn" id="miniPlayBtn" type="button" disabled aria-label="Putar"><svg class="icon"><use id="miniPlayIcon" href="#i-play"/></svg></button>
       <button class="icon-btn" id="miniNextBtn" type="button" disabled aria-label="Lagu berikutnya"><svg class="icon"><use href="#i-next"/></svg></button>
     </div>
-    <a class="mini-open" href="#/now-playing" aria-label="Buka pemutar penuh"><svg class="icon"><use href="#i-play"/></svg><span>Buka</span></a>
   </section>
 
   <nav class="bottom-nav" aria-label="Navigasi bawah">
     <a class="nav-link" data-route="home" href="#/home"><svg class="icon"><use href="#i-home"/></svg><span>Beranda</span></a>
     <a class="nav-link" data-route="library" href="#/library"><svg class="icon"><use href="#i-library"/></svg><span>Library</span></a>
     <a class="nav-link" data-route="playlists" href="#/playlists"><svg class="icon"><use href="#i-playlist"/></svg><span>Playlist</span></a>
-    <a class="nav-link" data-route="now-playing" href="#/now-playing"><svg class="icon"><use href="#i-play"/></svg><span>Diputar</span></a>
     <a class="nav-link" data-route="import" href="#/import"><svg class="icon"><use href="#i-import"/></svg><span>Impor</span></a>
     <a class="nav-link" data-route="settings" href="#/settings"><svg class="icon"><use href="#i-settings"/></svg><span>Setelan</span></a>
   </nav>

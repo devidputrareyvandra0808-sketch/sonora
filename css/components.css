@@ -51,7 +51,7 @@
   color: var(--text-muted);
   font-size: 0.88rem; font-weight: 600;
 }
-.chip.active { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+.chip.active { background: var(--accent); border-color: transparent; color: var(--accent-contrast); font-weight: 700; }
 
 .search-field {
   width: 100%; min-height: 48px;
@@ -208,3 +208,56 @@ a.item-row:hover { background: var(--surface); }
   padding: 0 var(--space-6) var(--space-6);
 }
 .icon-btn.danger-hover:hover { color: var(--danger); border-color: var(--danger); }
+
+/* ---------- Action sheet menu (⋯) — <dialog> top layer ---------- */
+.action-sheet {
+  width: min(440px, calc(100vw - 32px));
+  max-height: 82dvh;
+  margin: auto;
+  padding: 0 var(--space-3) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-l);
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.action-sheet::backdrop { background: rgba(8, 6, 4, 0.55); backdrop-filter: blur(2px); }
+.sheet-handle {
+  display: none;
+  width: 44px; height: 5px; margin: var(--space-2) auto var(--space-1);
+  border-radius: 999px; background: var(--border-strong);
+}
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-2) var(--space-3); }
+.sheet-head h2 {
+  margin: 0; min-width: 0;
+  font-family: var(--font-display); font-size: 1.18rem; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sheet-close { width: 40px; height: 40px; }
+.sheet-close-icon { transform: rotate(45deg); }
+.sheet-items { display: grid; gap: 2px; }
+.sheet-item {
+  display: flex; align-items: center; gap: var(--space-3);
+  width: 100%; min-height: 52px;
+  padding: 0 var(--space-3);
+  border: 0; border-radius: var(--radius-s);
+  background: none; color: var(--text);
+  text-align: left; font-weight: 560;
+}
+.sheet-item:hover:not(:disabled) { background: var(--surface-hover); }
+.sheet-item:disabled { opacity: 0.45; cursor: not-allowed; }
+.sheet-item.danger { color: var(--danger); }
+.sheet-item .icon { width: 20px; height: 20px; color: var(--text-muted); }
+.sheet-item.danger .icon { color: var(--danger); }
+
+@media (max-width: 767px) {
+  .sheet-handle { display: block; }
+  .action-sheet {
+    inset: auto 0 0 0;
+    width: 100%; max-width: none;
+    margin: 0;
+    border-left: 0; border-right: 0; border-bottom: 0;
+    border-radius: var(--radius-l) var(--radius-l) 0 0;
+    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+  }
+}

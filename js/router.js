@@ -38,8 +38,11 @@ export function initRouter(routes, outlet) {
       routeParam = decodeURIComponent(key.slice('playlist/'.length));
     }
 
+    document.body.dataset.route = key;
     document.querySelectorAll('[data-route]').forEach((link) => {
-      const isActive = link.dataset.route === key || key.startsWith(`${link.dataset.route}/`);
+      const isActive = link.dataset.route === key
+        || key.startsWith(`${link.dataset.route}/`)
+        || (key.startsWith('playlist/') && link.dataset.route === 'playlists');
       link.classList.toggle('active', isActive);
       if (isActive) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');

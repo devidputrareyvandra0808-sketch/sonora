@@ -82,7 +82,7 @@ export default {
       const inPlaylist = (playlist.trackIds ?? []).map((id) => byId.get(id)).filter(Boolean);
       const seconds = inPlaylist.reduce((sum, t) => sum + (t.duration ?? 0), 0);
       return `
-        <a class="item-row" href="#/playlists">
+        <a class="item-row" href="#/playlist/${encodeURIComponent(playlist.id)}">
           <span class="item-art" aria-hidden="true">${icon('playlist')}</span>
           <span class="item-main"><strong>${escapeHtml(playlist.name)}</strong><small>${escapeHtml(playlist.description ?? '')}</small></span>
           <span class="track-meta">${inPlaylist.length} lagu · ${formatDuration(seconds)}</span>
