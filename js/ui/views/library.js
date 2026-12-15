@@ -18,6 +18,8 @@ let artworkUrls = new Set();
 let tracksCache = [];
 let playlistsCache = [];
 let unsubscribePlayer = null;
+let sortDocumentClickHandler = null;
+let sortDocumentKeyHandler = null;
 
 const CATEGORIES = [
   { key: 'all', label: 'Semua Lagu' },
@@ -122,15 +124,20 @@ export default {
         <div class="library-search-row">
           <label class="faint" for="library-search" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Cari di Library</label>
           <input class="search-field" id="library-search" type="search" placeholder="Cari judul, artis, album, playlist…" aria-describedby="library-count" autocomplete="off" />
-          <label class="faint" for="library-sort" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Urutkan lagu</label>
-          <select class="library-sort" id="library-sort">
-            <option value="added-desc">Baru ditambahkan</option>
-            <option value="title-asc">Judul A–Z</option>
-            <option value="artist-asc">Artis A–Z</option>
-            <option value="album-asc">Album A–Z</option>
-            <option value="duration-asc">Durasi terpendek</option>
-            <option value="duration-desc">Durasi terpanjang</option>
-          </select>
+          <div class="sort-menu-wrap">
+            <button class="library-sort" type="button" id="librarySortBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="librarySortMenu" aria-label="Urutkan lagu">
+              <span id="librarySortLabel">Baru ditambahkan</span>
+              ${icon('chevron', 'icon sort-chevron')}
+            </button>
+            <div class="sort-menu" id="librarySortMenu" role="listbox" aria-label="Urutkan lagu" hidden>
+              <button class="sort-option" type="button" role="option" data-sort-option="added-desc" aria-selected="true"><span>Baru ditambahkan</span>${icon('check', 'icon sort-check')}</button>
+              <button class="sort-option" type="button" role="option" data-sort-option="title-asc" aria-selected="false"><span>Judul A–Z</span>${icon('check', 'icon sort-check')}</button>
+              <button class="sort-option" type="button" role="option" data-sort-option="artist-asc" aria-selected="false"><span>Artis A–Z</span>${icon('check', 'icon sort-check')}</button>
+              <button class="sort-option" type="button" role="option" data-sort-option="album-asc" aria-selected="false"><span>Album A–Z</span>${icon('check', 'icon sort-check')}</button>
+              <button class="sort-option" type="button" role="option" data-sort-option="duration-asc" aria-selected="false"><span>Durasi terpendek</span>${icon('check', 'icon sort-check')}</button>
+              <button class="sort-option" type="button" role="option" data-sort-option="duration-desc" aria-selected="false"><span>Durasi terpanjang</span>${icon('check', 'icon sort-check')}</button>
+            </div>
+          </div>
           <button class="btn btn-ghost manage-toggle" type="button" id="manageTracksBtn" aria-pressed="false">Kelola</button>
         </div>
         <div class="category-chip-row" role="group" aria-label="Kategori Library">${chips}</div>
@@ -203,7 +210,10 @@ export default {
     if (!content) return;
 
     const searchInput = rootElement.querySelector('#library-search');
-    const sortSelect = rootElement.querySelector('#library-sort');
+    const sortWrap = rootElement.querySelector('.sort-menu-wrap');
+    const sortBtn = rootElement.querySelector('#librarySortBtn');
+    const sortLabel = rootElement.querySelector('#librarySortLabel');
+    const sortMenu = rootElement.querySelector('#librarySortMenu');
     const manageBtn = rootElement.querySelector('#manageTracksBtn');
     const countText = rootElement.querySelector('#library-count');
     const manageActions = rootElement.querySelector('#manageActions');
@@ -394,10 +404,72 @@ export default {
       state.query = searchInput.value;
       renderContent();
     });
-    sortSelect?.addEventListener('change', () => {
-      state.sort = sortSelect.value;
+    /* Menu urutan custom (pengganti <select> bawaan yang popup-nya biru/putih). */
+    function closeSortMenu(focusButton = false) {
+      if (!sortMenu || sortMenu.hidden) return;
+      sortMenu.hidden = true;
+      sortBtn?.setAttribute('aria-expanded', 'false');
+      sortWrap?.classList.remove('is-open');
+      if (focusButton) sortBtn?.focus({ preventScroll: true });
+    }
+    function openSortMenu() {
+      if (!sortMenu) return;
+      sortMenu.hidden = false;
+      sortBtn?.setAttribute('aria-expanded', 'true');
+      sortWrap?.classList.add('is-open');
+      const selected = sortMenu.querySelector('[aria-selected="true"]') ?? sortMenu.querySelector('[data-sort-option]');
+      selected?.focus({ preventScroll: true });
+    }
+    function applySort(value, label) {
+      state.sort = value;
+      if (sortLabel && label) sortLabel.textContent = label;
+      sortMenu?.querySelectorAll('[data-sort-option]').forEach((option) => {
+        option.setAttribute('aria-selected', String(option.dataset.sortOption === value));
+      });
+      closeSortMenu();
       renderContent();
+    }
+    sortBtn?.addEventListener('click', () => {
+      if (sortMenu?.hidden) openSortMenu();
+      else closeSortMenu();
     });
+    sortBtn?.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' && sortMenu?.hidden) {
+        event.preventDefault();
+        openSortMenu();
+      }
+    });
+    sortMenu?.addEventListener('click', (event) => {
+      const option = event.target.closest('[data-sort-option]');
+      if (!option) return;
+      applySort(option.dataset.sortOption, option.querySelector('span')?.textContent?.trim() ?? '');
+    });
+    sortMenu?.addEventListener('keydown', (event) => {
+      const options = [...sortMenu.querySelectorAll('[data-sort-option]')];
+      const current = options.indexOf(document.activeElement);
+      if (current < 0) return;
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        options[Math.min(options.length - 1, current + 1)]?.focus({ preventScroll: true });
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        options[Math.max(0, current - 1)]?.focus({ preventScroll: true });
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        options[0]?.focus({ preventScroll: true });
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        options[options.length - 1]?.focus({ preventScroll: true });
+      }
+    });
+    sortDocumentClickHandler = (event) => {
+      if (!sortMenu?.hidden && !event.target.closest('.sort-menu-wrap')) closeSortMenu();
+    };
+    sortDocumentKeyHandler = (event) => {
+      if (event.key === 'Escape' && sortMenu && !sortMenu.hidden) closeSortMenu(true);
+    };
+    document.addEventListener('click', sortDocumentClickHandler);
+    document.addEventListener('keydown', sortDocumentKeyHandler);
     rootElement.querySelectorAll('[data-category]').forEach((chip) => {
       chip.addEventListener('click', () => {
         state.category = chip.dataset.category;
@@ -673,5 +745,9 @@ export default {
     unsubscribePlayer?.();
     unsubscribePlayer = null;
     revokeArtworkUrls(artworkUrls);
+    if (sortDocumentClickHandler) document.removeEventListener('click', sortDocumentClickHandler);
+    if (sortDocumentKeyHandler) document.removeEventListener('keydown', sortDocumentKeyHandler);
+    sortDocumentClickHandler = null;
+    sortDocumentKeyHandler = null;
   },
 };

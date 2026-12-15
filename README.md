@@ -23,14 +23,14 @@ file aplikasi — tidak pernah menyimpan musik pengguna.
   putar/acak playlist, playlist bawaan, favorit, kategori Library, grup Album/Artis,
   pencarian (termasuk nama playlist), multi-select, dan edit metadata.
 - **Tahap 5 — PWA & Offline (selesai):** manifest + ikon 192/512, Service Worker
-  cache-first (`sonora-v5`) untuk app-shell, tombol Instal SONORA bila browser
+  cache-first (`sonora-v6`) untuk app-shell, tombol Instal SONORA bila browser
   menawarkan, dan indikator Online/Offline. Musik tetap di IndexedDB, bukan di cache.
 - **Tahap 6 — Folder & Backup (selesai):** Folder Music via File System Access API
   (Chrome/Edge; browser lain memakai Import Music) dengan status ketersediaan file
   dan tombol impor salinan permanen; Backup Penuh `.zip` (audio + artwork +
   metadata + playlist, ditulis per-file tanpa memuat seluruh backup ke memori)
   dan Backup Metadata `.json`, lengkap dengan restore anti-dobel via fingerprint.
-- **Tahap 7 — UI, Notifikasi & Deploy (selesai, v0.7.1):** deploy gratis ke GitHub
+- **Tahap 7 — UI, Notifikasi & Deploy (selesai, v0.7.2):** deploy gratis ke GitHub
   Pages, notifikasi pemutaran sistem (Media Session) + toast dalam aplikasi,
   menu ⋯ sebagai action sheet (tidak lagi tertutup elemen lain), mini-player
   yang hilang saat kosong/double tombol play dihapus, navigasi bawah 5 item,
