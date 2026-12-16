@@ -28,9 +28,14 @@ const state = {
   artworkSize: null,
   artworkType: null,
   error: null,
+  sleepEndsAt: null,
+  sleepMinutes: null,
+  sleepUntilTrackEnd: false,
+  sleepTrackId: null,
 };
 
 const subscribers = new Set();
+let sleepTimeoutId = null;
 let audioObjectUrl = null;
 let loadToken = 0;
 let initialized = false;
@@ -50,6 +55,10 @@ function snapshot() {
     artworkSize: state.artworkSize,
     artworkType: state.artworkType,
     error: state.error,
+    sleepEndsAt: state.sleepEndsAt,
+    sleepMinutes: state.sleepMinutes,
+    sleepUntilTrackEnd: state.sleepUntilTrackEnd,
+    sleepTrackId: state.sleepTrackId,
   };
 }
 
@@ -296,6 +305,7 @@ async function loadCurrentTrack({ autoplay = true } = {}) {
   state.error = null;
   state.currentTime = 0;
   state.duration = track?.duration ?? 0;
+  if (state.sleepUntilTrackEnd && track?.id !== state.sleepTrackId) clearSleepTimerInternal();
   revokeUrls();
 
   if (!track) {
@@ -384,6 +394,82 @@ export async function setQueueAndPlay(tracks, startTrackIdOrIndex, { autoplay = 
     return;
   }
   await loadCurrentTrack({ autoplay });
+}
+
+/* ---------- Antrean ---------- */
+
+export async function playQueueIndex(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= state.queue.length) return;
+  if (index === state.currentIndex) {
+    if (!state.track) return;
+    if (audio.paused) await play();
+    else seekTo(0);
+    return;
+  }
+  state.currentIndex = index;
+  await loadCurrentTrack({ autoplay: true });
+}
+
+export function removeQueueIndex(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= state.queue.length) return;
+  if (index === state.currentIndex) return; // lagu yang sedang jalan tidak dikeluarkan dari sini
+  state.queue = state.queue.filter((_, i) => i !== index);
+  if (index < state.currentIndex) state.currentIndex -= 1;
+  notify();
+}
+
+export function clearUpcomingQueue() {
+  if (state.track) {
+    state.queue = [state.track];
+    state.currentIndex = 0;
+  } else {
+    state.queue = [];
+    state.currentIndex = -1;
+  }
+  notify();
+}
+
+/* ---------- Sleep timer ---------- */
+
+function clearSleepTimerInternal() {
+  if (sleepTimeoutId) {
+    clearTimeout(sleepTimeoutId);
+    sleepTimeoutId = null;
+  }
+  state.sleepEndsAt = null;
+  state.sleepMinutes = null;
+  state.sleepUntilTrackEnd = false;
+  state.sleepTrackId = null;
+}
+
+export function clearSleepTimer() {
+  clearSleepTimerInternal();
+  notify();
+}
+
+export function setSleepTimerMinutes(minutes) {
+  clearSleepTimerInternal();
+  const mins = Number(minutes);
+  if (!Number.isFinite(mins) || mins <= 0) {
+    notify();
+    return;
+  }
+  const ms = Math.round(mins * 60000);
+  state.sleepEndsAt = Date.now() + ms;
+  state.sleepMinutes = mins;
+  sleepTimeoutId = setTimeout(() => {
+    clearSleepTimerInternal();
+    pause();
+    notify();
+  }, ms);
+  notify();
+}
+
+export function setSleepTimerUntilTrackEnd() {
+  clearSleepTimerInternal();
+  state.sleepUntilTrackEnd = true;
+  state.sleepTrackId = state.track?.id ?? null;
+  notify();
 }
 
 export async function play() {
@@ -485,6 +571,12 @@ export function cycleRepeat() {
 }
 
 function handleEnded() {
+  if (state.sleepUntilTrackEnd && state.sleepTrackId && state.track?.id === state.sleepTrackId) {
+    clearSleepTimerInternal();
+    pause();
+    notify(); // audio yang sudah ended tidak menembakkan event pause lagi
+    return;
+  }
   if (state.repeatMode === 'one') {
     audio.currentTime = 0;
     void play();

@@ -1,24 +1,69 @@
-import { icon, pageHead } from '../components.js';
+import { escapeHtml, icon, openActionSheet, pageHead } from '../components.js';
 import {
+  clearSleepTimer,
+  clearUpcomingQueue,
   cycleRepeat,
   getPlayerState,
   next,
   pause,
+  playQueueIndex,
   prev,
+  removeQueueIndex,
   seekTo,
+  setSleepTimerMinutes,
+  setSleepTimerUntilTrackEnd,
   setVolume,
   subscribePlayer,
   togglePlay,
   toggleShuffle,
 } from '../../player/playerController.js';
 import { formatDuration } from '../../utils/format.js';
+import { hydrateArtworkImages, revokeArtworkUrls } from '../../utils/artworkImages.js';
 
 let unsubscribePlayer = null;
+const queueArtworkUrls = new Set();
 
 function repeatLabel(mode) {
   if (mode === 'one') return 'Ulang satu lagu';
   if (mode === 'all') return 'Ulang semua';
   return 'Ulang nonaktif';
+}
+
+function sleepTimerLabel(snap) {
+  if (snap.sleepUntilTrackEnd) return 'S.d. lagu selesai';
+  if (snap.sleepEndsAt) {
+    const remaining = Math.max(1, Math.ceil((snap.sleepEndsAt - Date.now()) / 60000));
+    return `Timer ${remaining} mnt`;
+  }
+  return 'Timer tidur';
+}
+
+function queueCountText(snap) {
+  if (!snap.queue.length) return 'Belum ada lagu yang diputar';
+  const seconds = snap.queue.reduce((sum, t) => sum + (t.duration ?? 0), 0);
+  return `${snap.queue.length} lagu · ${formatDuration(seconds)}`;
+}
+
+function queueRowHtml(track, index, currentIndex) {
+  const isCurrent = index === currentIndex;
+  return `
+    <div class="item-row track-row queue-row${isCurrent ? ' is-current' : ''}" data-queue-row data-queue-index="${index}" ${isCurrent ? 'aria-current="true"' : ''}>
+      <span class="queue-now" aria-hidden="true"><svg class="icon"><use href="#i-play"/></svg></span>
+      <span class="item-art track-art" aria-hidden="true"><img data-artwork-img="${escapeHtml(track.artworkId ?? '')}" alt="" hidden /><span class="track-art-fallback">${icon('music')}</span></span>
+      <button class="item-main track-main-btn" type="button" data-queue-jump="${index}" aria-label="Putar ${escapeHtml(track.title)}">
+        <strong>${escapeHtml(track.title)}</strong>
+        <small>${escapeHtml(track.artist)} — ${escapeHtml(track.album)}</small>
+      </button>
+      <span class="track-meta">${formatDuration(track.duration)}</span>
+      <button class="icon-btn queue-remove" type="button" data-queue-remove="${index}" ${isCurrent ? 'disabled' : ''} aria-label="Keluarkan ${escapeHtml(track.title)} dari antrean" title="Keluarkan dari antrean">${icon('trash')}</button>
+    </div>`;
+}
+
+function queueListHtml(snap) {
+  if (!snap.queue.length) {
+    return `<p class="empty-row">${icon('playlist')}<span>Belum ada antrean. Putar lagu dari Library atau Playlist.</span></p>`;
+  }
+  return snap.queue.map((track, i) => queueRowHtml(track, i, snap.currentIndex)).join('');
 }
 
 export default {
@@ -72,6 +117,12 @@ export default {
             <span id="npVolumeValue" class="small" style="min-width:3ch;text-align:right">${Math.round(snap.volume * 100)}%</span>
           </div>
 
+          <div class="np-sleep">
+            <button class="btn btn-ghost sleep-timer-btn${snap.sleepEndsAt || snap.sleepUntilTrackEnd ? ' is-active' : ''}" id="sleepTimerBtn" type="button" ${hasTrack ? '' : 'disabled'} aria-label="Atur timer tidur">
+              ${icon('clock')}<span id="sleepTimerLabel">${sleepTimerLabel(snap)}</span>
+            </button>
+          </div>
+
           <p class="np-note small ${snap.error ? 'np-error' : 'muted'}" id="npNote" aria-live="polite">
             ${snap.error
               ? snap.error
@@ -80,7 +131,18 @@ export default {
                 : `Pemutar akan aktif setelah kamu mengimpor lagu. <a href="#/import" style="color:var(--accent);font-weight:650">Impor musik sekarang</a>`}
           </p>
         </div>
-      </div>`;
+      </div>
+
+      <section class="queue-panel" aria-labelledby="queueTitle">
+        <div class="queue-head">
+          <div>
+            <h2 id="queueTitle">Antrean</h2>
+            <p class="muted small" id="queueCount">${queueCountText(snap)}</p>
+          </div>
+          <button class="btn btn-ghost" type="button" id="clearQueueBtn" ${snap.queue.length > 1 ? '' : 'disabled'}>Bersihkan</button>
+        </div>
+        <div class="queue-list" id="queueList">${queueListHtml(snap)}</div>
+      </section>`;
   },
 
   mount(rootElement) {
@@ -102,8 +164,15 @@ export default {
       volume: rootElement.querySelector('#npVolume'),
       volumeValue: rootElement.querySelector('#npVolumeValue'),
       note: rootElement.querySelector('#npNote'),
+      sleepBtn: rootElement.querySelector('#sleepTimerBtn'),
+      sleepLabel: rootElement.querySelector('#sleepTimerLabel'),
+      queueList: rootElement.querySelector('#queueList'),
+      queueCount: rootElement.querySelector('#queueCount'),
+      clearQueue: rootElement.querySelector('#clearQueueBtn'),
     };
     let scrubbing = false;
+    let lastQueueSignature = null;
+    let lastQueueIndex = null;
 
     function update(snap) {
       const track = snap.track;
@@ -169,8 +238,45 @@ export default {
           els.note.textContent = '';
         }
       }
+
+      if (els.sleepLabel) els.sleepLabel.textContent = sleepTimerLabel(snap);
+      els.sleepBtn?.classList.toggle('is-active', Boolean(snap.sleepEndsAt || snap.sleepUntilTrackEnd));
+      if (els.sleepBtn) els.sleepBtn.disabled = !hasTrack;
+
+      // Antrean: bangun ulang hanya bila isi antrean berubah (bukan tiap timeupdate).
+      const signature = snap.queue.map((t) => t.id).join('|');
+      if (signature !== lastQueueSignature) {
+        lastQueueSignature = signature;
+        if (els.queueList) {
+          els.queueList.innerHTML = queueListHtml(snap);
+          void hydrateArtworkImages(rootElement, queueArtworkUrls);
+        }
+      }
+      if (els.queueCount) els.queueCount.textContent = queueCountText(snap);
+      if (els.clearQueue) els.clearQueue.disabled = snap.queue.length <= 1;
+
+      rootElement.querySelectorAll('[data-queue-row]').forEach((row) => {
+        const index = Number(row.dataset.queueIndex);
+        const isCurrent = index === snap.currentIndex;
+        row.classList.toggle('is-current', isCurrent);
+        if (isCurrent) row.setAttribute('aria-current', 'true');
+        else row.removeAttribute('aria-current');
+        const removeBtn = row.querySelector('[data-queue-remove]');
+        if (removeBtn) removeBtn.disabled = isCurrent;
+        const use = row.querySelector('.queue-now use');
+        if (use && isCurrent) use.setAttribute('href', snap.isPlaying ? '#i-pause' : '#i-play');
+      });
+
+      if (lastQueueIndex !== null && snap.currentIndex !== lastQueueIndex && els.queueList) {
+        const row = els.queueList.querySelector(`[data-queue-index="${snap.currentIndex}"]`);
+        if (row) {
+          els.queueList.scrollTop = Math.max(0, row.offsetTop - els.queueList.clientHeight / 2 + row.clientHeight / 2);
+        }
+      }
+      lastQueueIndex = snap.currentIndex;
     }
 
+    void hydrateArtworkImages(rootElement, queueArtworkUrls);
     unsubscribePlayer?.();
     unsubscribePlayer = subscribePlayer(update);
 
@@ -197,11 +303,45 @@ export default {
     els.volume?.addEventListener('input', () => {
       setVolume(Number(els.volume.value) / 100);
     });
+
+    els.sleepBtn?.addEventListener('click', () => {
+      const snap = getPlayerState();
+      const items = [];
+      if (snap.sleepEndsAt || snap.sleepUntilTrackEnd) {
+        items.push({ label: 'Matikan timer', iconName: 'clock', onClick: () => clearSleepTimer() });
+      }
+      for (const mins of [5, 15, 30, 45, 60]) {
+        items.push({
+          label: `${mins} menit${snap.sleepMinutes === mins ? ' ✓' : ''}`,
+          iconName: 'clock',
+          onClick: () => setSleepTimerMinutes(mins),
+        });
+      }
+      items.push({
+        label: `Sampai lagu ini selesai${snap.sleepUntilTrackEnd ? ' ✓' : ''}`,
+        iconName: 'clock',
+        onClick: () => setSleepTimerUntilTrackEnd(),
+      });
+      openActionSheet({ title: 'Timer tidur', items });
+    });
+
+    els.clearQueue?.addEventListener('click', () => clearUpcomingQueue());
+
+    rootElement.addEventListener('click', (event) => {
+      const removeBtn = event.target.closest('[data-queue-remove]');
+      if (removeBtn) {
+        if (!removeBtn.disabled) removeQueueIndex(Number(removeBtn.dataset.queueRemove));
+        return;
+      }
+      const jumpBtn = event.target.closest('[data-queue-jump]');
+      if (jumpBtn) void playQueueIndex(Number(jumpBtn.dataset.queueJump));
+    });
   },
 
   unmount() {
     unsubscribePlayer?.();
     unsubscribePlayer = null;
+    revokeArtworkUrls(queueArtworkUrls);
   },
 };
 

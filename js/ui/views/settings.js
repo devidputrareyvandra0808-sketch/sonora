@@ -6,7 +6,7 @@ import { formatBytes } from '../../utils/format.js';
 import { clearAppCaches, getStorageEstimate, requestPersistentStorage } from '../../utils/storage.js';
 import { getPlayerState, setVolume, subscribePlayer } from '../../player/playerController.js';
 import { canInstallApp, promptInstallApp } from '../../pwa.js';
-import { exportFullBackup, exportMetadataBackup, restoreBackupFile } from '../../backup/backup.js';
+import { exportFullBackup, exportMetadataBackup, inspectBackupFile, restoreBackupFile } from '../../backup/backup.js';
 
 let lastBackupStatus = '';
 
@@ -181,6 +181,25 @@ export default {
         </div>
       </dialog>
 
+      <dialog class="confirm-dialog" id="restorePreviewDialog" aria-labelledby="restorePreviewTitle">
+        <div class="dialog-body">
+          <h2 id="restorePreviewTitle">Pulihkan backup ini?</h2>
+          <div class="storage-rows" style="margin:0">
+            <div class="storage-row"><span>File</span><strong id="restorePreviewFile" style="overflow-wrap:anywhere;text-align:right">—</strong></div>
+            <div class="storage-row"><span>Jenis</span><strong id="restorePreviewKind">—</strong></div>
+            <div class="storage-row"><span>Dibuat</span><strong id="restorePreviewDate">—</strong></div>
+            <div class="storage-row"><span>Lagu</span><strong id="restorePreviewTracks">—</strong></div>
+            <div class="storage-row"><span>Audio</span><strong id="restorePreviewAudio">—</strong></div>
+            <div class="storage-row"><span>Playlist</span><strong id="restorePreviewPlaylists">—</strong></div>
+          </div>
+          <p class="small muted" id="restorePreviewNote" style="margin-top:var(--space-4)"></p>
+        </div>
+        <div class="dialog-actions">
+          <button class="btn btn-ghost" type="button" id="cancelRestoreBtn">Batal</button>
+          <button class="btn btn-primary" type="button" id="confirmRestoreBtn">Pulihkan</button>
+        </div>
+      </dialog>
+
       <dialog class="confirm-dialog" id="clearTracksDialog" aria-labelledby="clearTracksTitle">
         <div class="dialog-body">
           <h2 id="clearTracksTitle">Hapus semua lagu?</h2>
@@ -341,11 +360,43 @@ export default {
       }
     });
 
-    restoreBtn?.addEventListener('click', () => restoreInput?.click());
-    restoreInput?.addEventListener('change', async () => {
-      const file = restoreInput.files?.[0];
-      restoreInput.value = '';
+    /* ----- Pratinjau isi backup sebelum benar-benar dipulihkan ----- */
+    const restorePreviewDialog = rootElement.querySelector('#restorePreviewDialog');
+    let pendingRestoreFile = null;
+
+    function fillRestorePreview(summary) {
+      const setText = (id, text) => {
+        const el = rootElement.querySelector(id);
+        if (el) el.textContent = text;
+      };
+      setText('#restorePreviewFile', `${summary.fileName} (${formatMB(summary.fileSize)})`);
+      setText('#restorePreviewKind', summary.kind === 'full' ? 'Backup Penuh (.zip)' : 'Backup Metadata (.json)');
+      setText('#restorePreviewDate', summary.exportedAt
+        ? new Date(summary.exportedAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+        : 'Tidak diketahui');
+      setText('#restorePreviewTracks', `${summary.newTrackCount} lagu baru${summary.duplicateCount ? ` · ${summary.duplicateCount} sudah ada (dilewati)` : ''} dari ${summary.trackCount} lagu`);
+      setText('#restorePreviewAudio', summary.kind === 'full'
+        ? `${summary.withAudioCount} lagu (${formatMB(summary.audioBytes)})${summary.missingAudioCount ? ` · ${summary.missingAudioCount} tanpa audio` : ''}`
+        : 'Tidak ada — lagu hasil pulih perlu file aslinya');
+      setText('#restorePreviewPlaylists', `${summary.playlistCount} playlist${summary.mergePlaylistCount ? ` (${summary.mergePlaylistCount} digabung ke playlist yang sudah ada)` : ''}`);
+      const notes = ['Lagu yang sudah ada tidak akan digandakan.'];
+      if (summary.kind !== 'full') notes.push('Backup metadata tidak berisi audio, jadi lagu hasil pulih belum bisa diputar sampai file aslinya diimpor.');
+      notes.push('Tema dan volume dari backup ikut diterapkan.');
+      setText('#restorePreviewNote', notes.join(' '));
+    }
+
+    restorePreviewDialog?.addEventListener('close', () => { pendingRestoreFile = null; });
+    rootElement.querySelector('#cancelRestoreBtn')?.addEventListener('click', () => {
+      restorePreviewDialog?.close();
+      setBackupStatus('Pemulihan dibatalkan.');
+    });
+    rootElement.querySelector('#confirmRestoreBtn')?.addEventListener('click', async (event) => {
+      const file = pendingRestoreFile;
+      pendingRestoreFile = null;
+      restorePreviewDialog?.close();
       if (!file) return;
+      const btn = event.currentTarget;
+      btn.disabled = true;
       if (restoreBtn) restoreBtn.disabled = true;
       setBackupStatus('Memulihkan backup…');
       try {
@@ -357,6 +408,28 @@ export default {
       } catch (error) {
         console.error(error);
         setBackupStatus(error?.message ?? 'Gagal memulihkan backup.');
+      } finally {
+        btn.disabled = false;
+        if (restoreBtn) restoreBtn.disabled = false;
+      }
+    });
+
+    restoreBtn?.addEventListener('click', () => restoreInput?.click());
+    restoreInput?.addEventListener('change', async () => {
+      const file = restoreInput.files?.[0];
+      restoreInput.value = '';
+      if (!file) return;
+      if (restoreBtn) restoreBtn.disabled = true;
+      setBackupStatus('Memeriksa isi backup…');
+      try {
+        const summary = await inspectBackupFile(file);
+        pendingRestoreFile = file;
+        fillRestorePreview(summary);
+        restorePreviewDialog?.showModal();
+      } catch (error) {
+        console.error(error);
+        pendingRestoreFile = null;
+        setBackupStatus(error?.message ?? 'File backup tidak valid.');
       } finally {
         if (restoreBtn) restoreBtn.disabled = false;
       }

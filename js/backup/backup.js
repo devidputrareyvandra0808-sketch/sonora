@@ -616,18 +616,22 @@ async function restoreManifest(manifest, { zipEntries = null, zipFile = null, on
   return { added, skippedDuplicates, missingAudio, playlistsRestored, trackCount: manifest.tracks.length };
 }
 
-export async function restoreBackupFile(file, onProgress) {
+async function readBackupManifest(file) {
   const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
   const isZip = head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04;
 
   if (isZip) {
-    onProgress?.({ stage: 'read-directory', current: 1, total: 1 });
     const entries = await parseZipCentralDirectory(file);
     const manifestEntry = entries.find((e) => e.path === 'sonora.json');
     if (!manifestEntry) throw new Error('File sonora.json tidak ada di dalam backup.');
     const manifestText = await (await extractZipEntry(file, manifestEntry)).text();
-    const manifest = JSON.parse(manifestText);
-    return restoreManifest(manifest, { zipEntries: entries, zipFile: file, onProgress });
+    let manifest;
+    try {
+      manifest = JSON.parse(manifestText);
+    } catch {
+      throw new Error('Isi backup rusak: manifest tidak terbaca.');
+    }
+    return { manifest, zipEntries: entries };
   }
 
   const text = await file.text();
@@ -636,6 +640,70 @@ export async function restoreBackupFile(file, onProgress) {
     manifest = JSON.parse(text);
   } catch {
     throw new Error('File bukan backup SONORA yang dikenali (.zip penuh atau .json metadata).');
+  }
+  return { manifest, zipEntries: null };
+}
+
+function assertBackupManifest(manifest) {
+  if (!manifest || manifest.format !== 'sonora-backup' || !Array.isArray(manifest.tracks)) {
+    throw new Error('File backup tidak dikenali sebagai backup SONORA.');
+  }
+}
+
+/**
+ * Baca isi backup TANPA memulihkan apa pun — untuk dialog pratinjau:
+ * jumlah lagu baru vs duplikat (berdasarkan fingerprint yang sudah ada),
+ * audio yang ikut, dan playlist yang akan digabung.
+ */
+export async function inspectBackupFile(file) {
+  const { manifest, zipEntries } = await readBackupManifest(file);
+  assertBackupManifest(manifest);
+
+  const entryByPath = zipEntries ? new Map(zipEntries.map((e) => [e.path, e])) : null;
+  let withAudioCount = 0;
+  let audioBytes = 0;
+  let duplicateCount = 0;
+
+  for (const mt of manifest.tracks) {
+    const entry = entryByPath && mt.audioPath ? entryByPath.get(mt.audioPath) : null;
+    if (entry) {
+      withAudioCount += 1;
+      audioBytes += entry.uncompressedSize ?? 0;
+    }
+    if (mt.fingerprint) {
+      const existing = await findTrackByFingerprint(mt.fingerprint).catch(() => null);
+      if (existing) duplicateCount += 1;
+    }
+  }
+
+  let mergePlaylistCount = 0;
+  for (const bp of manifest.playlists ?? []) {
+    if (bp?.id && (await getPlaylist(bp.id).catch(() => null))) mergePlaylistCount += 1;
+  }
+
+  return {
+    fileName: file.name ?? 'backup',
+    fileSize: file.size ?? 0,
+    kind: manifest.kind ?? (zipEntries ? 'full' : 'metadata'),
+    exportedAt: manifest.exportedAt ?? null,
+    trackCount: manifest.tracks.length,
+    duplicateCount,
+    newTrackCount: manifest.tracks.length - duplicateCount,
+    withAudioCount,
+    missingAudioCount: manifest.tracks.length - withAudioCount,
+    audioBytes,
+    playlistCount: (manifest.playlists ?? []).length,
+    mergePlaylistCount,
+    artworkCount: Array.isArray(manifest.artwork) ? manifest.artwork.length : 0,
+  };
+}
+
+export async function restoreBackupFile(file, onProgress) {
+  const { manifest, zipEntries } = await readBackupManifest(file);
+  assertBackupManifest(manifest);
+  if (zipEntries) {
+    onProgress?.({ stage: 'read-directory', current: 1, total: 1 });
+    return restoreManifest(manifest, { zipEntries, zipFile: file, onProgress });
   }
   return restoreManifest(manifest, { onProgress });
 }

@@ -156,6 +156,29 @@ body[data-route="now-playing"] .playback-toast { display: none; }
   color: var(--text-muted);
 }
 .np-note { text-align: center; margin-top: var(--space-5); }
+.np-sleep { display: flex; justify-content: center; margin-top: var(--space-4); }
+.sleep-timer-btn.is-active { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+
+/* ---------- Antrean ---------- */
+.queue-panel { max-width: 920px; margin-top: var(--space-7); }
+.queue-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.queue-head h2 { margin: 0; font-family: var(--font-display); font-size: 1.3rem; font-weight: 600; }
+.queue-head p { margin: 2px 0 0; }
+.queue-list {
+  max-height: 360px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  padding-right: 2px;
+}
+.queue-row.is-current { background: var(--accent-soft); }
+.queue-row.is-current .item-main strong { color: var(--accent); }
+.queue-now { width: 20px; flex: none; display: grid; place-items: center; color: var(--accent); visibility: hidden; }
+.queue-row.is-current .queue-now { visibility: visible; }
+.queue-now .icon { width: 18px; height: 18px; }
+.queue-remove { width: 40px; height: 40px; }
 
 @media (max-width: 767px) {
   .mini-player {
