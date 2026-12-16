@@ -6,7 +6,7 @@ import {
   listPlaylists,
 } from '../../db/playlistRepo.js';
 import { BUILTIN_PLAYLISTS, builtinRouteParam } from '../../playlists/builtin.js';
-import { getPlayerState, setQueueAndPlay, subscribePlayer } from '../../player/playerController.js';
+import { addToQueue, getPlayerState, playTrackNext, setQueueAndPlay, subscribePlayer } from '../../player/playerController.js';
 import { createFingerprint } from '../../import/fileImport.js';
 import { formatDuration } from '../../utils/format.js';
 import { hydrateArtworkImages, revokeArtworkUrls } from '../../utils/artworkImages.js';
@@ -39,6 +39,15 @@ const SORTS = {
   'duration-asc': (a, b) => a.duration - b.duration,
   'duration-desc': (a, b) => b.duration - a.duration,
 };
+
+function shuffledTracks(tracks) {
+  const copy = [...tracks];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
 
 function albumKey(track) {
   return `${track.album ?? ''}|${track.artist ?? ''}`.toLowerCase();
@@ -141,7 +150,13 @@ export default {
           <button class="btn btn-ghost manage-toggle" type="button" id="manageTracksBtn" aria-pressed="false">Kelola</button>
         </div>
         <div class="category-chip-row" role="group" aria-label="Kategori Library">${chips}</div>
-        <p class="toolbar-hint" id="library-count" aria-live="polite"></p>
+        <div class="library-count-row">
+          <p class="toolbar-hint" id="library-count" aria-live="polite"></p>
+          <div class="lib-play-actions" id="libPlayActions">
+            <button class="btn btn-ghost lib-play-btn" type="button" id="libPlayAllBtn">${icon('play')} Putar</button>
+            <button class="btn btn-ghost lib-play-btn" type="button" id="libShuffleBtn">${icon('shuffle')} Acak</button>
+          </div>
+        </div>
       </div>
 
       <div id="libraryContent"></div>
@@ -216,6 +231,9 @@ export default {
     const sortMenu = rootElement.querySelector('#librarySortMenu');
     const manageBtn = rootElement.querySelector('#manageTracksBtn');
     const countText = rootElement.querySelector('#library-count');
+    const libPlayActions = rootElement.querySelector('#libPlayActions');
+    const libPlayAllBtn = rootElement.querySelector('#libPlayAllBtn');
+    const libShuffleBtn = rootElement.querySelector('#libShuffleBtn');
     const manageActions = rootElement.querySelector('#manageActions');
     const selectionText = rootElement.querySelector('#manageSelectionText');
     const manageStatus = rootElement.querySelector('#manageStatus');
@@ -320,6 +338,12 @@ export default {
       });
     }
 
+    function updateLibPlayActions(show, enabled) {
+      if (!libPlayActions) return;
+      libPlayActions.hidden = !show;
+      [libPlayAllBtn, libShuffleBtn].forEach((btn) => { if (btn) btn.disabled = !enabled; });
+    }
+
     function renderContent() {
       revokeArtworkUrls(artworkUrls);
       updateChips();
@@ -338,6 +362,7 @@ export default {
           : `<p class="empty-row">${icon('music')}<span>Tidak ada ${(kind === 'album' ? 'album' : 'artis')} yang cocok.</span></p>`;
         void hydrateArtworkImages(content, artworkUrls);
         if (countText) countText.textContent = `${visibleGroups.length} ${kind === 'album' ? 'album' : 'artis'}`;
+        updateLibPlayActions(false, false);
         updateManageActions();
         return;
       }
@@ -370,6 +395,7 @@ export default {
             }).join('')}</div>`
           : `<p class="empty-row">${icon('playlist')}<span>Tidak ada playlist yang cocok.</span></p>`;
         if (countText) countText.textContent = `${visible.length} playlist`;
+        updateLibPlayActions(false, false);
         updateManageActions();
         return;
       }
@@ -391,6 +417,7 @@ export default {
           ? `Mode kelola · ${tracks.length} lagu`
           : `Menampilkan ${tracks.length} lagu`;
       }
+      updateLibPlayActions(!state.manage, tracks.length > 0);
       updateManageActions();
       // Terapkan highlight lagu yang sedang diputar pada baris baru.
       const playingId = getPlayerState().track?.id ?? null;
@@ -486,6 +513,12 @@ export default {
       manageBtn.setAttribute('aria-pressed', String(state.manage));
       manageBtn.textContent = state.manage ? 'Selesai' : 'Kelola';
       renderContent();
+    });
+    libPlayAllBtn?.addEventListener('click', () => {
+      if (currentVisibleTracks.length) void setQueueAndPlay(currentVisibleTracks, 0);
+    });
+    libShuffleBtn?.addEventListener('click', () => {
+      if (currentVisibleTracks.length) void setQueueAndPlay(shuffledTracks(currentVisibleTracks), 0);
     });
 
     /* ----- Dialog hapus ----- */
@@ -676,6 +709,14 @@ export default {
         openActionSheet({
           title: track.title,
           items: [
+            {
+              label: 'Putar Selanjutnya', iconName: 'next',
+              onClick: () => playTrackNext(track),
+            },
+            {
+              label: 'Tambah ke Antrean', iconName: 'playlist',
+              onClick: () => addToQueue(track),
+            },
             {
               label: 'Edit Metadata', iconName: 'edit',
               onClick: () => openEditDialog(track.id),

@@ -1,4 +1,5 @@
 import { listTracks, addTrack, getTrack, findTrackByFingerprint } from '../db/trackRepo.js';
+import { setAppState } from '../db/appStateRepo.js';
 import { getPlaylist, listPlaylists, savePlaylist } from '../db/playlistRepo.js';
 import { getArtworkBlob, saveArtworkIfNeeded } from '../db/artworkRepo.js';
 import { getFolderFile } from '../import/folderAccess.js';
@@ -320,6 +321,14 @@ function settingsSnapshot() {
 
 /* ---------- Ekspor ---------- */
 
+async function recordLastBackup(kind) {
+  try {
+    await setAppState('lastBackup', { at: Date.now(), kind });
+  } catch {
+    /* pencatatan pengingat bersifat best-effort */
+  }
+}
+
 export async function exportMetadataBackup() {
   const tracks = await listTracks();
   const playlists = await listPlaylists();
@@ -338,6 +347,7 @@ export async function exportMetadataBackup() {
   const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
   const fileName = timestampName('sonora-metadata', 'json');
   downloadBlob(blob, fileName);
+  await recordLastBackup('metadata');
   return { cancelled: false, fileName, size: blob.size, trackCount: tracks.length, playlistCount: playlists.length };
 }
 
@@ -401,6 +411,7 @@ export async function exportFullBackup(onProgress) {
       const writable = await handle.createWritable();
       await writable.write(zipBlob);
       await writable.close();
+      await recordLastBackup('full');
       return { cancelled: false, savedTo: 'picker', fileName: handle.name, size: zipBlob.size, trackCount: tracks.length, missingAudio: missingAudio.length };
     } catch (error) {
       if (error?.name === 'AbortError') return { cancelled: true };
@@ -409,6 +420,7 @@ export async function exportFullBackup(onProgress) {
   }
 
   downloadBlob(zipBlob, fileName);
+  await recordLastBackup('full');
   return { cancelled: false, savedTo: 'download', fileName, size: zipBlob.size, trackCount: tracks.length, missingAudio: missingAudio.length };
 }
 

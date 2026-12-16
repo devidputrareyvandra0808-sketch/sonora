@@ -1,5 +1,6 @@
 import { emptyRow, escapeHtml, icon, pageHead } from '../components.js';
 import { listTracks } from '../../db/trackRepo.js';
+import { getAppState } from '../../db/appStateRepo.js';
 import { listPlaylists } from '../../db/playlistRepo.js';
 import { formatDate, formatDuration } from '../../utils/format.js';
 import { setQueueAndPlay, subscribePlayer } from '../../player/playerController.js';
@@ -23,6 +24,15 @@ function trackRow(track) {
     </div>`;
 }
 
+function shuffled(tracks) {
+  const copy = [...tracks];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 function section(titleId, title, bodyHtml) {
   return `
     <section class="home-section" aria-labelledby="${titleId}">
@@ -41,6 +51,19 @@ export default {
       listPlaylists().catch(() => []),
     ]);
     lastTracks = tracks;
+    const lastBackup = await getAppState('lastBackup').catch(() => null);
+    const backupDays = lastBackup?.at ? Math.floor((Date.now() - lastBackup.at) / 86400000) : null;
+    const backupReminder = tracks.length && (!lastBackup?.at || backupDays >= 30)
+      ? `
+        <div class="backup-reminder" role="note">
+          ${icon('shield')}
+          <span class="backup-reminder-text">
+            <strong>${lastBackup?.at ? `Terakhir backup ${backupDays} hari lalu` : 'Belum pernah backup di perangkat ini'}</strong>
+            <small>${lastBackup?.at ? `${formatDate(lastBackup.at)} — sebaiknya buat backup penuh lagi.` : 'Koleksi bisa hilang kalau data browser terhapus. Buat backup sekarang.'}</small>
+          </span>
+          <a class="btn btn-ghost" href="#/settings">Backup</a>
+        </div>`
+      : '';
 
     const albumCount = new Set(
       tracks.map((t) => `${String(t.album ?? '').toLowerCase()}|${String(t.artist ?? '').toLowerCase()}`),
@@ -71,7 +94,9 @@ export default {
           <div>
             <h2>${tracks.length} lagu tersimpan lokal</h2>
             <div class="hero-actions">
-              <a class="btn btn-primary" href="#/library">${icon('library')} Buka Library</a>
+              <button class="btn btn-primary" type="button" data-play-all>${icon('play')} Putar Semua</button>
+              <button class="btn btn-ghost" type="button" data-shuffle-all>${icon('shuffle')} Acak</button>
+              <a class="btn btn-ghost" href="#/library">${icon('library')} Buka Library</a>
               <a class="btn btn-ghost" href="#/import">${icon('import')} Impor Lagi</a>
             </div>
           </div>
@@ -93,6 +118,7 @@ export default {
       ${pageHead({ title: 'Selamat datang di SONORA' })}
 
       ${hero}
+      ${backupReminder}
 
       <dl class="stat-row" aria-label="Ringkasan koleksi">
         <div class="stat-item"><dt>Total lagu</dt><dd>${tracks.length}</dd></div>
@@ -142,6 +168,14 @@ export default {
     });
 
     rootElement.addEventListener('click', async (event) => {
+      if (event.target.closest('[data-play-all]')) {
+        if (lastTracks.length) await setQueueAndPlay(lastTracks, 0);
+        return;
+      }
+      if (event.target.closest('[data-shuffle-all]')) {
+        if (lastTracks.length) await setQueueAndPlay(shuffled(lastTracks), 0);
+        return;
+      }
       const playBtn = event.target.closest('[data-play-track]');
       if (!playBtn) return;
       await setQueueAndPlay(lastTracks, playBtn.dataset.playTrack);

@@ -2,6 +2,7 @@ import { APP_VERSION, STAGE_LABEL } from '../../config.js';
 import { getSettings, setAccent, setTheme } from '../../theme.js';
 import { icon, pageHead } from '../components.js';
 import { clearAllTracks } from '../../db/trackRepo.js';
+import { getAppState } from '../../db/appStateRepo.js';
 import { formatBytes } from '../../utils/format.js';
 import { clearAppCaches, getStorageEstimate, requestPersistentStorage } from '../../utils/storage.js';
 import { getPlayerState, setVolume, subscribePlayer } from '../../player/playerController.js';
@@ -27,6 +28,15 @@ function updateConnectionLabels() {
   });
 }
 
+function lastBackupText(info) {
+  if (!info?.at) return 'Belum ada backup tercatat di perangkat ini.';
+  const date = new Date(info.at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+  const kindLabel = info.kind === 'full' ? 'penuh' : 'metadata';
+  const days = Math.floor((Date.now() - info.at) / 86400000);
+  const stale = days >= 30 ? ` — ${days} hari lalu, sebaiknya backup lagi.` : '.';
+  return `Terakhir backup: ${date} (${kindLabel})${stale}`;
+}
+
 async function persistedLabel() {
   if (!navigator.storage?.persisted) return 'Tidak didukung browser ini';
   try {
@@ -44,6 +54,7 @@ export default {
     const { theme, accent } = getSettings();
     const estimate = await getStorageEstimate().catch(() => ({ usage: null, quota: null, usagePercent: null }));
     const persisted = await persistedLabel();
+    const lastBackup = await getAppState('lastBackup').catch(() => null);
 
     return `
       ${pageHead({ title: 'Pengaturan' })}
@@ -149,6 +160,7 @@ export default {
             <button class="btn btn-ghost" type="button" id="restoreBtn">Pulihkan Backup</button>
           </div>
           <input id="restoreInput" type="file" accept=".zip,.json,application/json,application/zip" hidden />
+          <p class="small muted" id="lastBackupText" style="margin:var(--space-3) 0 0">${lastBackupText(lastBackup)}</p>
           <p class="storage-action-status muted small" id="backupStatus" aria-live="polite">${lastBackupStatus}</p>
         </section>
 
@@ -338,6 +350,8 @@ export default {
           setBackupStatus('Pembuatan backup dibatalkan.');
         } else {
           setBackupStatus(`Backup penuh tersimpan: ${result.fileName} (${formatMB(result.size)}, ${result.trackCount} lagu${result.missingAudio ? `, ${result.missingAudio} audio tidak tersedia` : ''}). Simpan di tempat aman.`);
+          const lt = rootElement.querySelector('#lastBackupText');
+          if (lt) lt.textContent = lastBackupText({ at: Date.now(), kind: 'full' });
         }
       } catch (error) {
         console.error(error);
@@ -352,6 +366,8 @@ export default {
       try {
         const result = await exportMetadataBackup();
         setBackupStatus(`Backup metadata tersimpan: ${result.fileName} (${result.trackCount} lagu, ${result.playlistCount} playlist). File audio tidak ikut di dalamnya.`);
+        const lt = rootElement.querySelector('#lastBackupText');
+        if (lt) lt.textContent = lastBackupText({ at: Date.now(), kind: 'metadata' });
       } catch (error) {
         console.error(error);
         setBackupStatus(error?.message ?? 'Backup metadata gagal dibuat.');

@@ -7,7 +7,7 @@ import {
   updatePlaylist,
 } from '../../db/playlistRepo.js';
 import { listTracks, updateTrack } from '../../db/trackRepo.js';
-import { setQueueAndPlay, subscribePlayer } from '../../player/playerController.js';
+import { addToQueue, playTrackNext, setQueueAndPlay, subscribePlayer } from '../../player/playerController.js';
 import { formatDuration } from '../../utils/format.js';
 import { hydrateArtworkImages, revokeArtworkUrls } from '../../utils/artworkImages.js';
 
@@ -214,6 +214,14 @@ export default {
           {
             label: 'Putar', iconName: 'play',
             onClick: () => { void setQueueAndPlay(detail.tracks, track.id); },
+          },
+          {
+            label: 'Putar Selanjutnya', iconName: 'next',
+            onClick: () => playTrackNext(track),
+          },
+          {
+            label: 'Tambah ke Antrean', iconName: 'playlist',
+            onClick: () => addToQueue(track),
           },
           {
             label: track.isFavorite ? 'Hapus dari Favorit' : 'Tambah ke Favorit', iconName: 'heart',

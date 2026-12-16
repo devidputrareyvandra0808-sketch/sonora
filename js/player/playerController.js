@@ -418,6 +418,29 @@ export function removeQueueIndex(index) {
   notify();
 }
 
+export function addToQueue(track) {
+  if (!track) return;
+  state.queue = [...state.queue, track];
+  notify();
+}
+
+export function playTrackNext(track) {
+  if (!track) return;
+  if (!state.queue.length || state.currentIndex < 0) {
+    state.queue = [track];
+    state.currentIndex = 0;
+    void loadCurrentTrack({ autoplay: false });
+    return;
+  }
+  const insertAt = state.currentIndex + 1;
+  state.queue = [
+    ...state.queue.slice(0, insertAt),
+    track,
+    ...state.queue.slice(insertAt),
+  ];
+  notify();
+}
+
 export function clearUpcomingQueue() {
   if (state.track) {
     state.queue = [state.track];
