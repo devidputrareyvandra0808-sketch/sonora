@@ -4,7 +4,7 @@
  * Data musik TIDAK disimpan di sini — musik tinggal di IndexedDB perangkat.
  * Naikkan APP_CACHE saat ada perubahan aset agar cache lama dibersihkan.
  */
-const APP_CACHE = 'sonora-v6';
+const APP_CACHE = 'sonora-v7';
 
 const ASSETS = [
   './',
@@ -82,6 +82,31 @@ self.addEventListener('fetch', (event) => {
     (async () => {
       const cache = await caches.open(APP_CACHE);
       const cached = await cache.match(request, { ignoreSearch: true });
+      const isNavigation = request.mode === 'navigate';
+      // Hard refresh (Ctrl+Shift+R / reload) harus benar-benar bypass cache —
+      // tanpa ini cache-first akan tetap menyajikan aset lama sekali muat.
+      const bypassCache = request.cache === 'reload' || request.cache === 'no-cache';
+      // Aset kode selalu diambil dari jaringan saat online agar update UI
+      // langsung tampil; cache hanya menjadi cadangan saat offline.
+      const pathname = url.pathname.toLowerCase();
+      const isAppCode = isNavigation || /\.(?:css|js|html|webmanifest)$/.test(pathname) || pathname.endsWith('/');
+
+      async function networkFirst() {
+        try {
+          const fresh = await fetch(request, { cache: 'reload' });
+          if (fresh && fresh.ok) cache.put(request, fresh.clone());
+          return fresh;
+        } catch (error) {
+          if (cached) return cached;
+          if (isNavigation) {
+            const index = await cache.match('./index.html', { ignoreSearch: true });
+            if (index) return index;
+          }
+          throw error;
+        }
+      }
+
+      if (bypassCache || isAppCode) return networkFirst();
 
       if (cached) {
         // Segarkan cache di belakang layar untuk kunjungan berikutnya.
@@ -93,17 +118,7 @@ self.addEventListener('fetch', (event) => {
         return cached;
       }
 
-      try {
-        const fresh = await fetch(request);
-        if (fresh && fresh.ok) cache.put(request, fresh.clone());
-        return fresh;
-      } catch (error) {
-        if (request.mode === 'navigate') {
-          const index = await cache.match('./index.html', { ignoreSearch: true });
-          if (index) return index;
-        }
-        throw error;
-      }
+      return networkFirst();
     })(),
   );
 });
