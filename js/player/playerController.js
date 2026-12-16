@@ -242,6 +242,9 @@ function syncMediaSession(snap) {
       } else {
         navigator.mediaSession.metadata = null;
       }
+      // Beberapa Chrome Android kehilangan handler setelah metadata diganti;
+      // pasang ulang setiap lagu berganti agar tombol notifikasi tetap responsif.
+      bindMediaSessionActions();
     }
     navigator.mediaSession.playbackState = !snap.track
       ? 'none'
@@ -666,5 +669,13 @@ export function initPlayer() {
   els.prev?.addEventListener('click', () => { void prev(); });
 
   bindMediaSessionActions();
+  // Saat halaman terlihat lagi (buka kunci / kembali dari notifikasi), segarkan
+  // handler + status: halaman yang sempat dibekukan browser bisa kehilangan keduanya.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    bindMediaSessionActions();
+    if (state.track && audio.src) state.isPlaying = !audio.paused;
+    notify();
+  });
   notify();
 }

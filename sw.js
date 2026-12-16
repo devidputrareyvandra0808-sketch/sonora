@@ -4,7 +4,7 @@
  * Data musik TIDAK disimpan di sini — musik tinggal di IndexedDB perangkat.
  * Naikkan APP_CACHE saat ada perubahan aset agar cache lama dibersihkan.
  */
-const APP_CACHE = 'sonora-v11';
+const APP_CACHE = 'sonora-v12';
 
 const ASSETS = [
   './',
