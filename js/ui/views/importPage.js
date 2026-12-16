@@ -1,6 +1,6 @@
 import { AUDIO_ACCEPT } from '../../config.js';
 import { escapeHtml, icon, pageHead } from '../components.js';
-import { importAudioFiles } from '../../import/fileImport.js';
+import { audioExtensionOf, importAudioFiles, importZipFile, isAudioFileName } from '../../import/fileImport.js';
 import { formatBytes, formatDuration } from '../../utils/format.js';
 import { getStorageEstimate } from '../../utils/storage.js';
 import { listTracks } from '../../db/trackRepo.js';
@@ -64,14 +64,25 @@ export default {
     return `
       ${pageHead({ title: 'Impor Musik' })}
 
-      <div class="import-methods">
+      <div class="import-methods" id="importDropzone">
         <section class="panel method-card" aria-labelledby="import-copy-title">
           <h2 id="import-copy-title">${icon('import')} Import Music <span class="badge">Disarankan</span></h2>
-          <p>Salinan tersimpan di SONORA dan tetap bisa diputar setelah file asli dihapus. File asli tidak diubah.</p>
-          <button class="btn btn-primary" type="button" id="importFilesBtn">
-            ${icon('music')} Pilih File Audio
-          </button>
+          <p>Salinan tersimpan di SONORA dan tetap bisa diputar setelah file asli dihapus. File asli tidak diubah. Sekali proses bisa banyak file, satu folder penuh, atau satu ZIP berisi banyak lagu.</p>
+          <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
+            <button class="btn btn-primary" type="button" id="importFilesBtn">
+              ${icon('music')} Pilih File Audio
+            </button>
+            <button class="btn btn-ghost" type="button" id="importFolderBtn">
+              ${icon('folder')} Pilih Folder
+            </button>
+            <button class="btn btn-ghost" type="button" id="importZipBtn">
+              ${icon('database')} Impor dari ZIP
+            </button>
+          </div>
           <input id="audioInput" type="file" accept="${AUDIO_ACCEPT}" multiple hidden />
+          <input id="folderInput" type="file" webkitdirectory multiple hidden />
+          <input id="zipInput" type="file" accept=".zip,application/zip" hidden />
+          <p class="small muted" style="margin:var(--space-3) 0 0">Di laptop kamu juga bisa menyeret &amp; menjatuhkan file, folder, atau ZIP ke kotak ini.</p>
         </section>
 
         <section class="panel method-card" aria-labelledby="import-folder-title">
@@ -152,6 +163,12 @@ export default {
   mount(rootElement) {
     const button = rootElement.querySelector('#importFilesBtn');
     const input = rootElement.querySelector('#audioInput');
+    const folderButton = rootElement.querySelector('#importFolderBtn');
+    const folderInput = rootElement.querySelector('#folderInput');
+    const zipButton = rootElement.querySelector('#importZipBtn');
+    const zipInput = rootElement.querySelector('#zipInput');
+    const dropzone = rootElement.querySelector('#importDropzone');
+    if (folderInput && 'webkitdirectory' in folderInput) folderInput.setAttribute('webkitdirectory', '');
     const progressSection = rootElement.querySelector('#importProgress');
     const progressFill = rootElement.querySelector('#importProgressFill');
     const progressBar = rootElement.querySelector('#importProgressBar');
@@ -167,6 +184,77 @@ export default {
     }
 
     button.addEventListener('click', () => input.click());
+    folderButton?.addEventListener('click', () => folderInput?.click());
+    zipButton?.addEventListener('click', () => zipInput?.click());
+
+    function setImportButtonsDisabled(disabled) {
+      [button, folderButton, zipButton].forEach((btn) => { if (btn) btn.disabled = disabled; });
+    }
+
+    async function runImportFiles(files) {
+      if (!files.length) return null;
+      setImportButtonsDisabled(true);
+      if (progressSection) progressSection.hidden = false;
+      if (resultContainer) resultContainer.innerHTML = '';
+
+      try {
+        const summary = await importAudioFiles(files, (progress) => {
+          const percent = progress.total ? Math.round((progress.current / progress.total) * 100) : 0;
+          if (progressFill) progressFill.style.width = `${percent}%`;
+          progressBar?.setAttribute('aria-valuenow', String(percent));
+          if (status) {
+            status.textContent = progress.fileName
+              ? `Memproses ${progress.current} dari ${progress.total}: ${progress.fileName} — berhasil ${progress.added}, duplikat ${progress.duplicates}, gagal ${progress.failed}`
+              : 'Selesai.';
+          }
+        });
+
+        lastSummary = summary;
+        if (resultContainer) resultContainer.innerHTML = renderSummary(summary);
+        // Segarkan halaman lain (Library/Beranda/angka penyimpanan) tanpa reload penuh.
+        window.dispatchEvent(new CustomEvent('sonora:data-changed'));
+        return summary;
+      } catch (error) {
+        console.error(error);
+        lastSummary = { added: [], duplicates: [], failed: [{ fileName: 'Semua file', reason: 'Impor gagal total. Coba lagi.' }] };
+        if (resultContainer) resultContainer.innerHTML = renderSummary(lastSummary);
+        return lastSummary;
+      } finally {
+        setImportButtonsDisabled(false);
+      }
+    }
+
+    async function runImportZip(file) {
+      if (!file) return null;
+      setImportButtonsDisabled(true);
+      if (progressSection) progressSection.hidden = false;
+      if (resultContainer) resultContainer.innerHTML = '';
+
+      try {
+        const summary = await importZipFile(file, (progress) => {
+          const percent = progress.total ? Math.round((progress.current / progress.total) * 100) : 0;
+          if (progressFill) progressFill.style.width = `${percent}%`;
+          progressBar?.setAttribute('aria-valuenow', String(percent));
+          if (status) {
+            status.textContent = progress.fileName
+              ? `ZIP ${progress.current} dari ${progress.total}: ${progress.fileName} — berhasil ${progress.added}, duplikat ${progress.duplicates}, gagal ${progress.failed}`
+              : 'Selesai.';
+          }
+        });
+
+        lastSummary = summary;
+        if (resultContainer) resultContainer.innerHTML = renderSummary(summary);
+        window.dispatchEvent(new CustomEvent('sonora:data-changed'));
+        return summary;
+      } catch (error) {
+        console.error(error);
+        lastSummary = { added: [], duplicates: [], failed: [{ fileName: file.name, reason: error?.message ?? 'ZIP tidak bisa dibaca. Coba lagi.' }] };
+        if (resultContainer) resultContainer.innerHTML = renderSummary(lastSummary);
+        return lastSummary;
+      } finally {
+        setImportButtonsDisabled(false);
+      }
+    }
 
     async function runFolderScan(scanFn, label) {
       try {
@@ -254,35 +342,110 @@ export default {
     input.addEventListener('change', async () => {
       const files = [...input.files];
       input.value = '';
-      if (!files.length) return;
-
-      button.disabled = true;
-      if (progressSection) progressSection.hidden = false;
-      if (resultContainer) resultContainer.innerHTML = '';
-
-      try {
-        const summary = await importAudioFiles(files, (progress) => {
-          const percent = progress.total ? Math.round((progress.current / progress.total) * 100) : 0;
-          if (progressFill) progressFill.style.width = `${percent}%`;
-          progressBar?.setAttribute('aria-valuenow', String(percent));
-          if (status) {
-            status.textContent = progress.fileName
-              ? `Memproses ${progress.current} dari ${progress.total}: ${progress.fileName} — berhasil ${progress.added}, duplikat ${progress.duplicates}, gagal ${progress.failed}`
-              : 'Selesai.';
-          }
-        });
-
-        lastSummary = summary;
-        if (resultContainer) resultContainer.innerHTML = renderSummary(summary);
-        // Segarkan halaman lain (Library/Beranda/angka penyimpanan) tanpa reload penuh.
-        window.dispatchEvent(new CustomEvent('sonora:data-changed'));
-      } catch (error) {
-        console.error(error);
-        lastSummary = { added: [], duplicates: [], failed: [{ fileName: 'Semua file', reason: 'Impor gagal total. Coba lagi.' }] };
-        if (resultContainer) resultContainer.innerHTML = renderSummary(lastSummary);
-      } finally {
-        button.disabled = false;
-      }
+      await runImportFiles(files);
     });
+
+    folderInput?.addEventListener('change', async () => {
+      const files = [...folderInput.files].filter((f) => isAudioFileName(f.name) || f.type.startsWith('audio/'));
+      folderInput.value = '';
+      if (!files.length) {
+        showProgress(0, 'Tidak ada file audio di folder yang dipilih.');
+        return;
+      }
+      await runImportFiles(files);
+    });
+
+    zipInput?.addEventListener('change', async () => {
+      const file = zipInput.files?.[0] ?? null;
+      zipInput.value = '';
+      await runImportZip(file);
+    });
+
+    /* ----- Seret & letakkan file/folder/ZIP ----- */
+    async function collectDroppedFiles(dataTransfer) {
+      const files = [];
+      const items = [...(dataTransfer?.items ?? [])].filter((i) => i.kind === 'file');
+
+      async function walkHandle(handle) {
+        if (handle.kind === 'file') {
+          files.push(await handle.getFile());
+        } else if (handle.kind === 'directory') {
+          for await (const child of handle.values()) await walkHandle(child);
+        }
+      }
+
+      if (items.some((i) => typeof i.getAsFileSystemHandle === 'function')) {
+        for (const item of items) {
+          try {
+            const handle = await item.getAsFileSystemHandle();
+            if (handle) await walkHandle(handle);
+          } catch { /* lanjut ke cara berikutnya */ }
+        }
+        if (files.length) return files;
+      }
+
+      async function walkEntry(entry) {
+        if (entry.isFile) {
+          const file = await new Promise((resolve) => entry.file(resolve));
+          if (file) files.push(file);
+        } else if (entry.isDirectory) {
+          const reader = entry.createReader();
+          const batch = await new Promise((resolve) => reader.readEntries(resolve));
+          for (const child of batch ?? []) await walkEntry(child);
+        }
+      }
+
+      const entries = items.map((i) => (typeof i.webkitGetAsEntry === 'function' ? i.webkitGetAsEntry() : null)).filter(Boolean);
+      for (const entry of entries) {
+        try { await walkEntry(entry); } catch { /* abaikan entri bermasalah */ }
+      }
+      if (files.length) return files;
+
+      return [...(dataTransfer?.files ?? [])];
+    }
+
+    if (dropzone) {
+      dropzone.addEventListener('dragover', (event) => {
+        event.preventDefault();
+        dropzone.classList.add('is-dragover');
+      });
+      dropzone.addEventListener('dragleave', (event) => {
+        if (event.target === dropzone) dropzone.classList.remove('is-dragover');
+      });
+      dropzone.addEventListener('drop', async (event) => {
+        event.preventDefault();
+        dropzone.classList.remove('is-dragover');
+        const collected = await collectDroppedFiles(event.dataTransfer);
+        const zips = collected.filter((f) => audioExtensionOf(f.name) === 'zip' || f.type === 'application/zip' || f.type === 'application/x-zip-compressed');
+        const audios = collected.filter((f) => !zips.includes(f) && (isAudioFileName(f.name) || f.type.startsWith('audio/')));
+
+        const combined = { added: [], duplicates: [], failed: [] };
+        let didAny = false;
+        if (audios.length) {
+          const summary = await runImportFiles(audios);
+          if (summary) {
+            combined.added.push(...summary.added);
+            combined.duplicates.push(...summary.duplicates);
+            combined.failed.push(...summary.failed);
+            didAny = true;
+          }
+        }
+        for (const zip of zips) {
+          const summary = await runImportZip(zip);
+          if (summary) {
+            combined.added.push(...summary.added);
+            combined.duplicates.push(...summary.duplicates);
+            combined.failed.push(...summary.failed);
+            didAny = true;
+          }
+        }
+        if (!didAny) {
+          showProgress(0, 'Tidak ada file audio atau ZIP yang bisa diimpor dari yang dijatuhkan.');
+        } else if (audios.length && zips.length) {
+          lastSummary = combined;
+          if (resultContainer) resultContainer.innerHTML = renderSummary(combined);
+        }
+      });
+    }
   },
 };

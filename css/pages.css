@@ -102,7 +102,8 @@
 .playlist-count { color: var(--text-muted); font-size: 0.88rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* ---------- Impor ---------- */
-.import-methods { display: grid; gap: var(--space-4); margin-bottom: var(--space-6); }
+.import-methods { display: grid; gap: var(--space-4); margin-bottom: var(--space-6); border-radius: var(--radius-l); transition: outline-color 0.15s ease; outline: 2px dashed transparent; outline-offset: 6px; }
+.import-methods.is-dragover { outline-color: var(--accent); }
 .method-card h2 { margin: var(--space-2) 0; font-family: var(--font-display); font-size: 1.3rem; font-weight: 600; display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .method-card p { margin: 0 0 var(--space-4); color: var(--text-muted); max-width: 68ch; }
 .method-card .icon { color: var(--accent); }

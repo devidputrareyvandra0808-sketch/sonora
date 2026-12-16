@@ -4,7 +4,7 @@
  * Data musik TIDAK disimpan di sini — musik tinggal di IndexedDB perangkat.
  * Naikkan APP_CACHE saat ada perubahan aset agar cache lama dibersihkan.
  */
-const APP_CACHE = 'sonora-v10';
+const APP_CACHE = 'sonora-v11';
 
 const ASSETS = [
   './',
@@ -31,6 +31,7 @@ const ASSETS = [
   './js/import/metadata.js',
   './js/import/fileImport.js',
   './js/import/folderAccess.js',
+  './js/import/zipArchive.js',
   './js/backup/backup.js',
   './js/player/playerController.js',
   './js/playlists/builtin.js',
