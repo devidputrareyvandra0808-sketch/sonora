@@ -180,6 +180,39 @@ body[data-route="now-playing"] .playback-toast { display: none; }
 .queue-now .icon { width: 18px; height: 18px; }
 .queue-remove { width: 40px; height: 40px; }
 
+/* ---------- Lirik ---------- */
+.lyrics-panel { max-width: 920px; margin-top: var(--space-7); }
+.lyrics-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+.lyrics-head h2 { margin: 0; font-family: var(--font-display); font-size: 1.3rem; font-weight: 600; }
+.lyrics-body {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-4);
+}
+.lyrics-text {
+  margin: 0;
+  font: inherit;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lyrics-lines {
+  display: grid; gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+  padding-right: 2px;
+}
+.lyric-line {
+  margin: 0;
+  color: var(--text-faint);
+  line-height: 1.6;
+  transition: color 0.2s ease;
+}
+.lyric-line.is-active { color: var(--accent); font-weight: 700; }
+
 @media (max-width: 767px) {
   .mini-player {
     left: var(--space-3); right: var(--space-3);

@@ -81,6 +81,7 @@ export async function importAudioFiles(files, onProgress) {
         year: metadata.year,
         trackNumber: metadata.trackNumber,
         duration: metadata.duration,
+        lyrics: metadata.lyrics || '',
         mimeType: file.type || 'audio',
         fileSize: file.size,
         originalFileName: file.name,

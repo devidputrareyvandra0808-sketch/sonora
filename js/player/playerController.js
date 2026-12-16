@@ -1,4 +1,5 @@
 import { getArtworkBlob } from '../db/artworkRepo.js';
+import { extractEmbeddedLyrics } from '../import/metadata.js';
 import { updateTrack } from '../db/trackRepo.js';
 import { getSettings, setPlaybackPreferences } from '../theme.js';
 
@@ -335,6 +336,16 @@ async function loadCurrentTrack({ autoplay = true } = {}) {
     return;
   }
 
+  // Lirik bawaan file (USLT) untuk lagu yang terlanjur diimpor sebelum parser membacanya.
+  let effectiveTrack = track;
+  if (!track.lyrics) {
+    const lyrics = await extractEmbeddedLyrics(playBlob);
+    if (token === loadToken && lyrics) {
+      effectiveTrack = { ...track, lyrics };
+      updateTrack(track.id, { lyrics }).catch(() => { /* lirik bersifat best-effort */ });
+    }
+  }
+
   audioObjectUrl = URL.createObjectURL(playBlob);
   audio.src = audioObjectUrl;
 
@@ -360,7 +371,7 @@ async function loadCurrentTrack({ autoplay = true } = {}) {
   }
 
   // Statistik putar (untuk Recently/Most Played di tahap berikutnya).
-  state.track = { ...track, playCount: (track.playCount ?? 0) + 1, lastPlayedAt: Date.now() };
+  state.track = { ...effectiveTrack, playCount: (effectiveTrack.playCount ?? 0) + 1, lastPlayedAt: Date.now() };
   state.queue[state.currentIndex] = state.track;
   updateTrack(track.id, { playCount: state.track.playCount, lastPlayedAt: state.track.lastPlayedAt })
     .catch(() => { /* statistik bersifat best-effort */ });
@@ -408,6 +419,15 @@ export async function playQueueIndex(index) {
   }
   state.currentIndex = index;
   await loadCurrentTrack({ autoplay: true });
+}
+
+export function setCurrentTrackLyrics(lyrics) {
+  if (!state.track) return;
+  state.track = { ...state.track, lyrics: lyrics ?? '' };
+  if (state.currentIndex >= 0 && state.currentIndex < state.queue.length) {
+    state.queue[state.currentIndex] = state.track;
+  }
+  notify();
 }
 
 export function removeQueueIndex(index) {

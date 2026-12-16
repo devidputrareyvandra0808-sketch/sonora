@@ -9,10 +9,7 @@
 const textDecoder = new TextDecoder('utf-8');
 const latinDecoder = new TextDecoder('iso-8859-1');
 
-function decodeTextFrame(bytes) {
-  if (!bytes.length) return '';
-  const encoding = bytes[0];
-  const payload = bytes.subarray(1);
+function decodePayload(payload, encoding) {
   try {
     if (encoding === 1) return new TextDecoder('utf-16le').decode(payload).replace(/^\uFEFF/, '');
     if (encoding === 2) return new TextDecoder('utf-16be').decode(payload).replace(/^\uFEFF/, '');
@@ -21,6 +18,11 @@ function decodeTextFrame(bytes) {
   } catch {
     return latinDecoder.decode(payload);
   }
+}
+
+function decodeTextFrame(bytes) {
+  if (!bytes.length) return '';
+  return decodePayload(bytes.subarray(1), bytes[0]);
 }
 
 function cleanText(value) {
@@ -69,6 +71,18 @@ function parseApicFrame(bytes) {
   return new Blob([bytes.subarray(dataStart)], { type: mime.startsWith('image/') ? mime : 'image/jpeg' });
 }
 
+function parseUsltFrame(bytes) {
+  // Struktur USLT: byte encoding, 3 byte bahasa, deskriptor berhenti-nul, lalu teks lirik.
+  if (bytes.length < 5) return '';
+  const encoding = bytes[0];
+  const descEnd = findTerminator(bytes, encoding, 4);
+  if (descEnd < 0) return '';
+  const textStart = descEnd + (encoding === 1 || encoding === 2 ? 2 : 1);
+  if (textStart >= bytes.length) return '';
+  const text = cleanText(decodePayload(bytes.subarray(textStart), encoding));
+  return text.slice(0, 100000);
+}
+
 function parseId3v2(bytes) {
   const tags = {};
   if (bytes.length < 10 || bytes[0] !== 0x49 || bytes[1] !== 0x44 || bytes[2] !== 0x33) return tags;
@@ -115,6 +129,9 @@ function parseId3v2(bytes) {
       }
       case 'APIC':
         tags.artworkBlob = parseApicFrame(payload) ?? tags.artworkBlob;
+        break;
+      case 'USLT':
+        tags.lyrics = parseUsltFrame(payload) || tags.lyrics;
         break;
       default:
         break;
@@ -226,8 +243,18 @@ export async function hashBlob(blob) {
 }
 
 const EMPTY_TAGS = Object.freeze({
-  title: '', artist: '', album: '', albumArtist: '', genre: '', year: null, trackNumber: null, artworkBlob: null,
+  title: '', artist: '', album: '', albumArtist: '', genre: '', year: null, trackNumber: null, artworkBlob: null, lyrics: '',
 });
+
+/** Baca lirik USLT dari blob audio yang sudah terimpor (tanpa memuat ulang metadata penuh). */
+export async function extractEmbeddedLyrics(blob) {
+  try {
+    const headerBytes = new Uint8Array(await blob.slice(0, Math.min(blob.size, 2_500_000)).arrayBuffer());
+    return parseId3v2(headerBytes).lyrics || '';
+  } catch {
+    return '';
+  }
+}
 
 export async function parseFileMetadata(file) {
   let tags = { ...EMPTY_TAGS };
@@ -264,5 +291,6 @@ export async function parseFileMetadata(file) {
     duration,
     artworkBlob,
     artworkHash,
+    lyrics: tags.lyrics || '',
   };
 }

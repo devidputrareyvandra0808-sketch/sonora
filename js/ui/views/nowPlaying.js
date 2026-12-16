@@ -10,6 +10,7 @@ import {
   prev,
   removeQueueIndex,
   seekTo,
+  setCurrentTrackLyrics,
   setSleepTimerMinutes,
   setSleepTimerUntilTrackEnd,
   setVolume,
@@ -18,6 +19,7 @@ import {
   toggleShuffle,
 } from '../../player/playerController.js';
 import { formatDuration } from '../../utils/format.js';
+import { updateTrack } from '../../db/trackRepo.js';
 import { hydrateArtworkImages, revokeArtworkUrls } from '../../utils/artworkImages.js';
 
 let unsubscribePlayer = null;
@@ -57,6 +59,31 @@ function queueRowHtml(track, index, currentIndex) {
       <span class="track-meta">${formatDuration(track.duration)}</span>
       <button class="icon-btn queue-remove" type="button" data-queue-remove="${index}" ${isCurrent ? 'disabled' : ''} aria-label="Keluarkan ${escapeHtml(track.title)} dari antrean" title="Keluarkan dari antrean">${icon('trash')}</button>
     </div>`;
+}
+
+function parseLrc(text) {
+  const lines = [];
+  for (const raw of String(text ?? '').split(/\r?\n/)) {
+    const match = raw.match(/^\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\](.*)$/);
+    if (!match) continue;
+    const time = Number(match[1]) * 60 + Number(match[2])
+      + (match[3] ? Number(match[3].padEnd(3, '0')) / 1000 : 0);
+    const lineText = match[4].trim();
+    if (lineText) lines.push({ time, text: lineText });
+  }
+  return lines.length >= 2 ? lines : null;
+}
+
+function lyricsBodyHtml(track) {
+  if (!track) return `<p class="muted small">Belum ada lagu yang diputar.</p>`;
+  if (!track.lyrics) {
+    return `<p class="muted small">Belum ada lirik untuk lagu ini. Isi lewat tombol di atas supaya bisa dibaca sambil mendengarkan.</p>`;
+  }
+  const synced = parseLrc(track.lyrics);
+  if (synced) {
+    return `<div class="lyrics-lines">${synced.map((line) => `<p class="lyric-line" data-lyric-time="${line.time}">${escapeHtml(line.text)}</p>`).join('')}</div>`;
+  }
+  return `<pre class="lyrics-text">${escapeHtml(track.lyrics)}</pre>`;
 }
 
 function queueListHtml(snap) {
@@ -142,7 +169,34 @@ export default {
           <button class="btn btn-ghost" type="button" id="clearQueueBtn" ${snap.queue.length > 1 ? '' : 'disabled'}>Bersihkan</button>
         </div>
         <div class="queue-list" id="queueList">${queueListHtml(snap)}</div>
-      </section>`;
+      </section>
+
+      <section class="lyrics-panel" aria-labelledby="lyricsTitle">
+        <div class="lyrics-head">
+          <h2 id="lyricsTitle">Lirik</h2>
+          <button class="btn btn-ghost" type="button" id="editLyricsBtn" ${hasTrack ? '' : 'disabled'}>
+            ${icon('edit')}<span id="editLyricsLabel">${track?.lyrics ? 'Sunting lirik' : 'Isi lirik'}</span>
+          </button>
+        </div>
+        <div class="lyrics-body" id="lyricsBody">${lyricsBodyHtml(track)}</div>
+      </section>
+
+      <dialog class="confirm-dialog" id="lyricsDialog" aria-labelledby="lyricsDialogTitle">
+        <form id="lyricsForm">
+          <div class="dialog-body">
+            <h2 id="lyricsDialogTitle">Lirik lagu</h2>
+            <p class="small muted" style="margin-bottom:var(--space-4)">Tempel lirik biasa, atau pakai format LRC dengan penanda waktu di awal baris — contoh: <span class="faint">[00:12.00] satu baris lirik</span>. Baris aktif akan mengikuti posisi lagu. Kosongkan field untuk menghapus lirik.</p>
+            <div class="form-field" style="margin-bottom:0">
+              <label for="lyricsInput">Teks lirik</label>
+              <textarea class="search-field" id="lyricsInput" maxlength="20000" rows="10" placeholder="Baris pertama lirik…"></textarea>
+            </div>
+          </div>
+          <div class="dialog-actions">
+            <button class="btn btn-ghost" type="button" id="cancelLyricsBtn">Batal</button>
+            <button class="btn btn-primary" type="submit">Simpan</button>
+          </div>
+        </form>
+      </dialog>`;
   },
 
   mount(rootElement) {
@@ -169,10 +223,39 @@ export default {
       queueList: rootElement.querySelector('#queueList'),
       queueCount: rootElement.querySelector('#queueCount'),
       clearQueue: rootElement.querySelector('#clearQueueBtn'),
+      lyricsBody: rootElement.querySelector('#lyricsBody'),
+      editLyricsBtn: rootElement.querySelector('#editLyricsBtn'),
+      editLyricsLabel: rootElement.querySelector('#editLyricsLabel'),
     };
     let scrubbing = false;
     let lastQueueSignature = null;
     let lastQueueIndex = null;
+    let lastLyricsText = null;
+    let lastLyricLineIndex = -2;
+
+    function highlightLyric(snap) {
+      const lines = els.lyricsBody?.querySelectorAll('[data-lyric-time]');
+      if (!lines?.length) return;
+      let active = -1;
+      lines.forEach((el, i) => { if (Number(el.dataset.lyricTime) <= snap.currentTime) active = i; });
+      if (active === lastLyricLineIndex) return;
+      lastLyricLineIndex = active;
+      lines.forEach((el, i) => el.classList.toggle('is-active', i === active));
+      const activeEl = lines[active];
+      const container = els.lyricsBody.querySelector('.lyrics-lines');
+      if (activeEl && container) {
+        container.scrollTop = Math.max(0, activeEl.offsetTop - container.clientHeight / 2 + activeEl.clientHeight / 2);
+      }
+    }
+
+    function renderLyrics(snap) {
+      if (!els.lyricsBody) return;
+      els.lyricsBody.innerHTML = lyricsBodyHtml(snap.track);
+      lastLyricLineIndex = -2;
+      if (els.editLyricsLabel) els.editLyricsLabel.textContent = snap.track?.lyrics ? 'Sunting lirik' : 'Isi lirik';
+      if (els.editLyricsBtn) els.editLyricsBtn.disabled = !snap.track;
+      highlightLyric(snap);
+    }
 
     function update(snap) {
       const track = snap.track;
@@ -274,6 +357,14 @@ export default {
         }
       }
       lastQueueIndex = snap.currentIndex;
+
+      const lyricsText = snap.track?.lyrics ?? '';
+      if (lyricsText !== lastLyricsText) {
+        lastLyricsText = lyricsText;
+        renderLyrics(snap);
+      } else {
+        highlightLyric(snap);
+      }
     }
 
     void hydrateArtworkImages(rootElement, queueArtworkUrls);
@@ -335,6 +426,27 @@ export default {
       }
       const jumpBtn = event.target.closest('[data-queue-jump]');
       if (jumpBtn) void playQueueIndex(Number(jumpBtn.dataset.queueJump));
+    });
+
+    const lyricsDialog = rootElement.querySelector('#lyricsDialog');
+    const lyricsForm = rootElement.querySelector('#lyricsForm');
+    const lyricsInput = rootElement.querySelector('#lyricsInput');
+    els.editLyricsBtn?.addEventListener('click', () => {
+      const snap = getPlayerState();
+      if (!snap.track) return;
+      if (lyricsInput) lyricsInput.value = snap.track.lyrics ?? '';
+      lyricsDialog?.showModal();
+      lyricsInput?.focus();
+    });
+    rootElement.querySelector('#cancelLyricsBtn')?.addEventListener('click', () => lyricsDialog?.close());
+    lyricsForm?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const snap = getPlayerState();
+      if (!snap.track) return;
+      const value = lyricsInput?.value.trim() ?? '';
+      await updateTrack(snap.track.id, { lyrics: value });
+      setCurrentTrackLyrics(value);
+      lyricsDialog?.close();
     });
   },
 

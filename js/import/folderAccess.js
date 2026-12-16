@@ -141,6 +141,7 @@ export async function scanFolderDirectory(rootHandle, onProgress) {
         year: metadata.year,
         trackNumber: metadata.trackNumber,
         duration: metadata.duration,
+        lyrics: metadata.lyrics || '',
         mimeType: file.type || 'audio',
         fileSize: file.size,
         originalFileName: file.name,
@@ -155,6 +156,7 @@ export async function scanFolderDirectory(rootHandle, onProgress) {
         await updateTrack(existing.id, {
           ...fields,
           artworkId: existing.artworkId ?? artworkId,
+          lyrics: metadata.lyrics || existing.lyrics || '',
         });
         updated += 1;
       } else {
@@ -255,6 +257,7 @@ async function importFolderTrackCopyInner(track) {
     year: metadata.year,
     trackNumber: metadata.trackNumber,
     duration: metadata.duration,
+    lyrics: metadata.lyrics || track.lyrics || '',
     mimeType: file.type || 'audio',
     fileSize: file.size,
     originalFileName: file.name,
